@@ -103,6 +103,7 @@
 
 ### Fixed
 
+- Fixed videos forgetting where you left off and restarting from `0:00` by loading the saved position before starting Media3/ExoPlayer, issuing an exact seek with retry on `PLAYBACK_RESTART` for libmpv, preserving the saved spot during HEVC hardware handoff on MediaTek devices, and serializing checkpoint saves so exit/stop races cannot overwrite a saved position.
 - Fixed videos staying paused after releasing the seekbar drag (or cancelling a drag) in Modern, Zen, and Lumen layouts.
 - Holding visible subtitles now reliably enters subtitle drag mode across letterboxed, cropped, and zoomed videos (accounting for multi-line text above the baseline, margins, and small thumb jitter) instead of accidentally activating 2× playback speed.
 - Smoothed seekbar dragging in Classic and Modern layouts by keeping the thumb gliding continuously while dispatching seeks only on whole-second changes, transiently pausing during Modern drags, and adding a trailing-edge seek (50 ms throttle) so stopping mid-drag lands on the exact target.

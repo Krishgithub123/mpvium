@@ -320,6 +320,8 @@ class PlayerActivity :
   private var noisyReceiverRegistered = false
   private var mpvInitialized = false // Track MPV initialization state
   private var savePlaybackStateJob: Job? = null // Track ongoing save job
+  private val saveStateMutex = kotlinx.coroutines.sync.Mutex()
+  @Volatile private var pendingResumePositionSec: Int? = null
   private var lastSavedCheckpointPosition: Int? = null
   private var periodicCheckpointJob: Job? = null
   private var trackObserverJob: Job? = null
@@ -1186,26 +1188,54 @@ class PlayerActivity :
       Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
-    media3Player.playUri(
-      uri = uri,
-      title = fileName.ifBlank { null },
-      startPositionMs = startPositionMs,
-      startPaused = startPaused,
-    )
-    // Also trigger state restoration once prepared
+    // Look up saved playback state before calling playUri so Media3 starts directly
+    // at the saved timestamp instead of loading 0:00 and racing a post-prepare seek.
     lifecycleScope.launch(Dispatchers.IO) {
       val state = if (mediaIdentifier.isNotBlank()) {
         playbackStateRepository.getVideoDataByTitle(mediaIdentifier)
       } else {
         null
       }
+      val saveEnabled = playerPreferences.savePositionOnQuit.get()
+      val rewindEnabled = playerPreferences.timeAwareResumeRewind.get()
+      val (resolvedStartMs, rewindSavedPos, rewindSec) = if (
+        startPositionMs == 0L && saveEnabled && state != null && state.lastPosition > 0
+      ) {
+        val savedPos = state.lastPosition
+        val rSec = if (rewindEnabled) {
+          calculateContextRewindSeconds(
+            lastPosition = savedPos,
+            lastWatchedAtMs = state.lastWatchedAt,
+            nowMs = System.currentTimeMillis(),
+          )
+        } else {
+          0
+        }
+        val resumedPos = (savedPos - rSec).coerceAtLeast(0)
+        Triple(resumedPos * 1000L, savedPos, savedPos - resumedPos)
+      } else {
+        Triple(startPositionMs, 0, 0)
+      }
+
       withContext(Dispatchers.Main) {
+        if (isFinishing || isDestroyed || !isMedia3Engine) return@withContext
         if (state != null) {
           lastSavedPositions[mediaIdentifier] = state.lastPosition
           lastSavedCheckpointPosition = state.lastPosition
-          if (startPositionMs == 0L && playerPreferences.savePositionOnQuit.get() && state.lastPosition > 0) {
-            media3Player.seekToSeconds(state.lastPosition.toFloat())
-          }
+        }
+        media3Player.playUri(
+          uri = uri,
+          title = fileName.ifBlank { null },
+          startPositionMs = resolvedStartMs,
+          startPaused = startPaused,
+        )
+        if (rewindSec > 0 && rewindSavedPos > 0) {
+          viewModel.showResumeContextRewind(
+            savedPosition = rewindSavedPos,
+            rewoundSeconds = rewindSec,
+          )
+        }
+        if (state != null) {
           media3Player.setPlaybackSpeed(state.playbackSpeed.toFloat())
           media3Player.setVideoZoom(state.videoZoom)
           viewModel.setVideoZoom(state.videoZoom)
@@ -1294,10 +1324,16 @@ class PlayerActivity :
       }
       startWithMpv(playableUri)
       if (savedPosMs > 0L) {
+        val targetSec = (savedPosMs / 1000L).toInt()
+        pendingResumePositionSec = targetSec
         lifecycleScope.launch {
           delay(400)
           if (mpvInitialized && !player.isExiting) {
-            MpvPlayer.mpv.setPropertyInt("time-pos", (savedPosMs / 1000L).toInt())
+            runCatching {
+              MpvPlayer.mpv.command("seek", targetSec.toString(), "absolute+exact")
+            }.onFailure {
+              runCatching { MpvPlayer.mpv.setPropertyInt("time-pos", targetSec) }
+            }
             MpvPlayer.mpv.setPropertyBoolean("pause", wasPaused)
           }
         }
@@ -2219,6 +2255,19 @@ class PlayerActivity :
         if (!isReady) {
           isReady = true
         }
+        val resumeSec = pendingResumePositionSec
+        if (resumeSec != null && resumeSec >= 5 && mpvInitialized && !player.isExiting) {
+          val livePos = runCatching { MpvPlayer.mpv.getPropertyDouble("time-pos") }.getOrNull() ?: 0.0
+          if (livePos < 3.0) {
+            runCatching {
+              MpvPlayer.mpv.command("seek", resumeSec.toString(), "absolute+exact")
+            }.onFailure {
+              runCatching { MpvPlayer.mpv.setPropertyInt("time-pos", resumeSec) }
+            }
+          } else {
+            pendingResumePositionSec = null
+          }
+        }
         // First restart of a file: a frame has been decoded, so hwdec-current
         // and the resume position are settled.
         if (pendingHardwareDecodeCheck) {
@@ -2269,7 +2318,13 @@ class PlayerActivity :
     )
     if (hardwareDecoder == null) return
 
-    val positionMs = ((MpvPlayer.mpv.getPropertyDouble("time-pos") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+    val livePosMs = ((MpvPlayer.mpv.getPropertyDouble("time-pos") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+    val savedFallbackMs = if (playerPreferences.savePositionOnQuit.get()) {
+      ((pendingResumePositionSec ?: lastSavedPositions[mediaIdentifier] ?: 0) * 1000L).coerceAtLeast(0L)
+    } else {
+      0L
+    }
+    val positionMs = if (livePosMs >= 3000L) livePosMs else savedFallbackMs
     val paused = MpvPlayer.mpv.getPropertyBoolean("pause") ?: false
     Toast.makeText(this, R.string.player_hevc_hardware_handoff, Toast.LENGTH_SHORT).show()
     switchPlaybackEngine(PlaybackEngine.Media3, startPositionMs = positionMs, startPaused = paused)
@@ -2314,6 +2369,7 @@ class PlayerActivity :
    * applies user preferences, and sets up metadata and media session.
    */
   private fun handleFileLoaded() {
+    pendingResumePositionSec = null
     // Extract fileName from intent only if not already set
     // This preserves fileName set in onNewIntent or onCreate
     if (fileName.isBlank()) {
@@ -2741,9 +2797,15 @@ class PlayerActivity :
     if (snapshotIdentifier.isBlank()) return null
 
     // Snapshot live playback values on the main thread before launching IO work
-    val snapshotPos = captureLivePositionSeconds()
+    val rawSnapshotPos = captureLivePositionSeconds()
+    val pendingResume = pendingResumePositionSec
+    val snapshotPos = if (pendingResume != null && pendingResume >= 5 && rawSnapshotPos < 3) {
+      pendingResume
+    } else {
+      rawSnapshotPos
+    }
     val snapshotDuration = captureLiveDurationSeconds()
-    if (snapshotPos <= 0 && (lastSavedPositions[snapshotIdentifier] ?: 0) > 0 && (isFinishing || isUserFinishing || !isReady)) {
+    if (snapshotPos <= 0 && (lastSavedPositions[snapshotIdentifier] ?: 0) > 0) {
       return null
     }
     if (snapshotPos > 0) {
@@ -2777,60 +2839,68 @@ class PlayerActivity :
       ((MpvPlayer.mpv.getPropertyDouble("audio-delay") ?: 0.0) * MILLISECONDS_TO_SECONDS).toInt()
     }.getOrNull() ?: 0
 
-    // Launch new save job in applicationScope + NonCancellable so activity destruction cannot abort it
-    // Do NOT cancel previous jobs, allowing ongoing writes to complete cleanly
+    // Launch new save job in applicationScope + NonCancellable so activity destruction cannot abort it.
+    // Serialize DB read-modify-write via saveStateMutex so overlapping finish/onPause/onStop saves cannot race.
     val job = applicationScope.launch(kotlinx.coroutines.NonCancellable) {
       runCatching {
-        val oldState = playbackStateRepository.getVideoDataByTitle(snapshotIdentifier)
-        val previousPosition = oldState?.lastPosition ?: lastSavedPositions[snapshotIdentifier]
-
-        Log.d(TAG, "Saving playback state for: $mediaTitle (identifier: $snapshotIdentifier, pos: $snapshotPos, duration: $snapshotDuration)")
-
-        val lastPosition = PlaybackCheckpointDecider.calculateSavePosition(
-          currentPosition = snapshotPos,
-          duration = snapshotDuration,
-          lastSavedPosition = previousPosition,
-          savePositionEnabled = snapshotSavePositionEnabled,
-        )
-
+        saveStateMutex.lock()
+        val oldState: PlaybackStateEntity?
+        val previousPosition: Int?
+        val lastPosition: Int
         val duration = snapshotDuration
-        val timeRemaining = if (duration > lastPosition) duration - lastPosition else 0
+        try {
+          oldState = playbackStateRepository.getVideoDataByTitle(snapshotIdentifier)
+          previousPosition = oldState?.lastPosition ?: lastSavedPositions[snapshotIdentifier]
 
-        playbackStateRepository.upsert(
-          PlaybackStateEntity(
-            mediaTitle = snapshotIdentifier,
-            lastPosition = lastPosition,
-            playbackSpeed = snapshotSpeed,
-            videoZoom = snapshotVideoZoom,
-            sid = snapshotSid,
-            secondarySid = snapshotSecondarySid,
-            subDelay = snapshotSubDelay,
-            subSpeed = snapshotSubSpeed,
-            aid = snapshotAid,
-            audioDelay = snapshotAudioDelay,
-            timeRemaining = timeRemaining,
-            externalSubtitles = snapshotExternalSubs,
-            hasBeenWatched = run {
-              val watchedThreshold = snapshotWatchedThreshold
-              val durationSeconds = duration.toFloat()
-              val currentPos = snapshotPos
+          Log.d(TAG, "Saving playback state for: $mediaTitle (identifier: $snapshotIdentifier, pos: $snapshotPos, duration: $snapshotDuration)")
 
-              // Check if we are at the end (effectively watched)
-              // Using a small buffer (1s) to account for float inaccuracies or near-end stops
-              val isFinished = (durationSeconds > 0) && (currentPos >= durationSeconds - 1)
+          lastPosition = PlaybackCheckpointDecider.calculateSavePosition(
+            currentPosition = snapshotPos,
+            duration = snapshotDuration,
+            lastSavedPosition = previousPosition,
+            savePositionEnabled = snapshotSavePositionEnabled,
+          )
 
-              val progress = if (durationSeconds > 0) currentPos.toFloat() / durationSeconds else 0f
-              val isCurrentlyWatched = progress >= (watchedThreshold / 100f)
+          val timeRemaining = if (duration > lastPosition) duration - lastPosition else 0
 
-              // Also check lastPosition in case we are saving partway through (though lastPosition might be 0 if finished)
-              val oldProgress = if (durationSeconds > 0) lastPosition.toFloat() / durationSeconds else 0f
-              val wasWatchedThisSession = oldProgress >= (watchedThreshold / 100f)
+          playbackStateRepository.upsert(
+            PlaybackStateEntity(
+              mediaTitle = snapshotIdentifier,
+              lastPosition = lastPosition,
+              playbackSpeed = snapshotSpeed,
+              videoZoom = snapshotVideoZoom,
+              sid = snapshotSid,
+              secondarySid = snapshotSecondarySid,
+              subDelay = snapshotSubDelay,
+              subSpeed = snapshotSubSpeed,
+              aid = snapshotAid,
+              audioDelay = snapshotAudioDelay,
+              timeRemaining = timeRemaining,
+              externalSubtitles = snapshotExternalSubs,
+              hasBeenWatched = run {
+                val watchedThreshold = snapshotWatchedThreshold
+                val durationSeconds = duration.toFloat()
+                val currentPos = snapshotPos
 
-              isCurrentlyWatched || isFinished || wasWatchedThisSession || (oldState?.hasBeenWatched == true)
-            },
-            lastWatchedAt = System.currentTimeMillis(),
-          ),
-        )
+                // Check if we are at the end (effectively watched)
+                // Using a small buffer (1s) to account for float inaccuracies or near-end stops
+                val isFinished = (durationSeconds > 0) && (currentPos >= durationSeconds - 1)
+
+                val progress = if (durationSeconds > 0) currentPos.toFloat() / durationSeconds else 0f
+                val isCurrentlyWatched = progress >= (watchedThreshold / 100f)
+
+                // Also check lastPosition in case we are saving partway through (though lastPosition might be 0 if finished)
+                val oldProgress = if (durationSeconds > 0) lastPosition.toFloat() / durationSeconds else 0f
+                val wasWatchedThisSession = oldProgress >= (watchedThreshold / 100f)
+
+                isCurrentlyWatched || isFinished || wasWatchedThisSession || (oldState?.hasBeenWatched == true)
+              },
+              lastWatchedAt = System.currentTimeMillis(),
+            ),
+          )
+        } finally {
+          saveStateMutex.unlock()
+        }
 
         // Keep last successfully written value
         lastSavedPositions[snapshotIdentifier] = lastPosition
@@ -3057,7 +3127,12 @@ class PlayerActivity :
       }
       val resumedPos = (savedPos - rewindSeconds).coerceAtLeast(0)
       val actualRewind = savedPos - resumedPos
-      MpvPlayer.mpv.setPropertyInt("time-pos", resumedPos)
+      pendingResumePositionSec = resumedPos
+      runCatching {
+        MpvPlayer.mpv.command("seek", resumedPos.toString(), "absolute+exact")
+      }.onFailure {
+        runCatching { MpvPlayer.mpv.setPropertyInt("time-pos", resumedPos) }
+      }
       if (actualRewind > 0) {
         viewModel.showResumeContextRewind(
           savedPosition = savedPos,
