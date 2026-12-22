@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import app.aryan447.mpvium.R
 import app.aryan447.mpvium.preferences.AudioChannels
+import app.aryan447.mpvium.preferences.AudioOutputDriver
 import app.aryan447.mpvium.preferences.AudioPreferences
 import app.aryan447.mpvium.preferences.preference.collectAsState
 import app.aryan447.mpvium.presentation.Screen
@@ -57,6 +58,8 @@ object AudioPreferencesScreen : Screen {
         "audio.night_dialogue_boost" to 3,
         "audio.background_playback" to 3,
         "audio.channels" to 3,
+        "audio.output_driver" to 3,
+        "audio.keep_active_when_paused" to 3,
         "audio.volume_boost_cap" to 5,
         "audio.volume_step" to 5,
         "audio.volume_min_limit" to 5,
@@ -128,7 +131,7 @@ object AudioPreferencesScreen : Screen {
           }
 
           item {
-            PreferenceSectionHeader(title = "Output", count = 4)
+            PreferenceSectionHeader(title = "Output", count = 7)
           }
 
           item {
@@ -218,6 +221,46 @@ object AudioPreferencesScreen : Screen {
             summary = {
               Text(
                 text = context.getString(audioChannel.title),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            },
+          )
+
+          PreferenceDivider()
+          val audioOutputDriver by preferences.audioOutputDriver.collectAsState()
+          ExpressiveListPreference(
+            modifier = Modifier.settingsHighlightTarget(
+              state = highlightState,
+              key = "audio.output_driver",
+            ),
+            value = audioOutputDriver,
+            onValueChange = { preferences.audioOutputDriver.set(it) },
+            values = AudioOutputDriver.entries,
+            valueToText = { AnnotatedString(context.getString(it.title)) },
+            icon = { PreferenceRowIcon(icon = Icons.Outlined.VolumeUp) },
+            title = { Text(text = stringResource(id = R.string.pref_audio_output_driver_title)) },
+            summary = {
+              Text(
+                text = context.getString(audioOutputDriver.title),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            },
+          )
+
+          PreferenceDivider()
+          val keepAudioActiveWhenPaused by preferences.keepAudioActiveWhenPaused.collectAsState()
+          HapticSwitchPreference(
+            modifier = Modifier.settingsHighlightTarget(
+              state = highlightState,
+              key = "audio.keep_active_when_paused",
+            ),
+            value = keepAudioActiveWhenPaused,
+            onValueChange = { preferences.keepAudioActiveWhenPaused.set(it) },
+            icon = { PreferenceRowIcon(icon = Icons.Outlined.Tune) },
+            title = { Text(stringResource(R.string.pref_audio_keep_active_when_paused_title)) },
+            summary = {
+              Text(
+                stringResource(R.string.pref_audio_keep_active_when_paused_summary),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             },

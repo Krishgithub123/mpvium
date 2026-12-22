@@ -19,6 +19,8 @@ class AudioPreferences(
   val automaticBackgroundPlayback = preferenceStore.getBoolean("automatic_background_playback", false)
   val volumeNormalization = preferenceStore.getBoolean("audio_volume_normalization", false)
   val nightDialogueBoost = preferenceStore.getBoolean("audio_night_dialogue_boost", false)
+  val audioOutputDriver = preferenceStore.getEnum("audio_output_driver", AudioOutputDriver.Auto)
+  val keepAudioActiveWhenPaused = preferenceStore.getBoolean("audio_keep_active_when_paused", true)
 }
 
 enum class AudioChannels(
@@ -31,4 +33,14 @@ enum class AudioChannels(
   Mono(R.string.pref_audio_channels_mono, "audio-channels", "mono"),
   Stereo(R.string.pref_audio_channels_stereo, "audio-channels", "stereo"),
   ReverseStereo(R.string.pref_audio_channels_stereo_reversed, "af", "pan=[stereo|c0=c1|c1=c0]"),
+}
+
+enum class AudioOutputDriver(
+  @StringRes val title: Int,
+  val value: String,
+) {
+  Auto(R.string.pref_audio_output_driver_auto, ""),
+  AudioTrack(R.string.pref_audio_output_driver_audiotrack, "audiotrack"),
+  AAudio(R.string.pref_audio_output_driver_aaudio, "aaudio"),
+  OpenSLES(R.string.pref_audio_output_driver_opensles, "opensles"),
 }

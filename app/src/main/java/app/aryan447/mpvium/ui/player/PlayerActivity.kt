@@ -384,6 +384,10 @@ class PlayerActivity :
       }
     }
 
+  @Volatile
+  private var hasAudioFocus = false
+  private var lastKeepScreenOn: Boolean? = null
+
   /**
    * Listener for audio focus changes.
    */
@@ -393,6 +397,7 @@ class PlayerActivity :
         AudioManager.AUDIOFOCUS_LOSS,
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
           -> {
+          hasAudioFocus = false
           // Save current state to restore later
           val oldRestore = restoreAudioFocus
           val wasPlayerPaused = viewModel.paused ?: false
@@ -412,6 +417,7 @@ class PlayerActivity :
         }
 
         AudioManager.AUDIOFOCUS_GAIN -> {
+          hasAudioFocus = true
           // Restore previous audio state
           restoreAudioFocus()
           restoreAudioFocus = {}
@@ -741,20 +747,24 @@ class PlayerActivity :
    * @return true if audio focus was granted immediately, false otherwise
    */
   override fun requestAudioFocus(): Boolean {
+    if (hasAudioFocus) return true
     val req = audioFocusRequest ?: return false
     val result = audioManager.requestAudioFocus(req)
     return when (result) {
       AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+        hasAudioFocus = true
         restoreAudioFocus = {}
         true
       }
 
       AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+        hasAudioFocus = false
         restoreAudioFocus = { requestAudioFocus() }
         false
       }
 
       else -> {
+        hasAudioFocus = false
         restoreAudioFocus = {}
         false
       }
@@ -876,8 +886,9 @@ class PlayerActivity :
   }
 
   override fun abandonAudioFocus() {
-    if (restoreAudioFocus != {}) {
+    if (hasAudioFocus || restoreAudioFocus != {}) {
       audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+      hasAudioFocus = false
       restoreAudioFocus = {}
     }
   }
@@ -2035,13 +2046,14 @@ class PlayerActivity :
    * @param isPaused true if playback is paused, false if playing
    */
   private fun handlePauseStateChange(isPaused: Boolean) {
-    if (isPaused) {
-      // Only clear keep-screen-on if the preference is NOT enabled
-      if (!playerPreferences.keepScreenOnWhenPaused.get()) {
+    val keepScreenOn = !isPaused || playerPreferences.keepScreenOnWhenPaused.get()
+    if (lastKeepScreenOn != keepScreenOn) {
+      lastKeepScreenOn = keepScreenOn
+      if (keepScreenOn) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      } else {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       }
-    } else {
-      window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
     updateMediaSessionPlaybackState(!isPaused)
     runCatching {
@@ -2196,6 +2208,7 @@ class PlayerActivity :
         consecutivePlaybackErrors = 0
         pendingHardwareDecodeCheck = true
         handleFileLoaded()
+        player.resetFrameRateHint()
         player.syncSurfaceFrameRate()
         isReady = true
       }
@@ -2548,7 +2561,7 @@ class PlayerActivity :
             // Update background service if connected
             if (serviceBound && mediaPlaybackService != null) {
               val artist = runCatching { MpvPlayer.mpv.getPropertyString("metadata/artist") }.getOrNull() ?: ""
-              val thumbnail = runCatching { MpvPlayer.mpv.grabThumbnail(1080) }.getOrNull()
+              val thumbnail = runCatching { MpvPlayer.mpv.grabThumbnail(512) }.getOrNull()
               mediaPlaybackService?.setMediaInfo(title = fileName, artist = artist, thumbnail = thumbnail)
             }
           }
@@ -4044,7 +4057,8 @@ class PlayerActivity :
     if (!mediaSessionInitialized) return
     runCatching {
       val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
-      val positionMs = (viewModel.pos ?: 0) * 1000L
+      val preciseMs = (viewModel.precisePosition.value * 1000f).toLong()
+      val positionMs = if (preciseMs > 0L) preciseMs else (viewModel.pos ?: 0) * 1000L
       mediaSession.setPlaybackState(
         playbackStateBuilder
           .setState(state, positionMs, if (isPlaying) 1.0f else 0f)
@@ -4161,7 +4175,7 @@ class PlayerActivity :
     } else if (albumKey.isNotBlank()) {
       audioArtworkStore.getFromMemory(albumKey, 512)
     } else null
-    val thumbnail = albumArtBitmap ?: runCatching { MpvPlayer.mpv.grabThumbnail(1080) }.getOrNull()
+    val thumbnail = albumArtBitmap ?: runCatching { MpvPlayer.mpv.grabThumbnail(512) }.getOrNull()
 
     // Pass media info via intent extras
     val intent = Intent(this, MediaPlaybackService::class.java).apply {

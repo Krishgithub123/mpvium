@@ -742,6 +742,7 @@ class PlayerViewModel(
   private val pauseSequence = java.util.concurrent.atomic.AtomicLong(0L)
   @Volatile private var pendingPauseTarget: Boolean? = null
   @Volatile private var pendingPauseDeadlineMs: Long = 0L
+  private var pauseAudioFocusJob: Job? = null
 
   // External subtitle tracking
   private val _externalSubtitles = mutableListOf<String>()
@@ -852,7 +853,13 @@ class PlayerViewModel(
         if (!isVisible || isMedia3) return@collectLatest
 
         while (isActive) {
-          val time = if (MpvPlayer.isReady) MpvPlayer.mpv.getPropertyDouble("time-pos")?.toFloat() else null
+          val time = if (MpvPlayer.isReady) {
+            withContext(Dispatchers.IO) {
+              MpvPlayer.mpv.getPropertyDouble("time-pos")?.toFloat()
+            }
+          } else {
+            null
+          }
           if (time != null) {
             val target = pendingSeekTarget
             if (target != null) {
@@ -1692,16 +1699,17 @@ class PlayerViewModel(
   private val auxiliaryPoller = viewModelScope.launch {
     var lastRawSub: String? = null
     _pausedState.collectLatest { isPaused ->
-      updateShaderPeek()
       if (isPaused == true) return@collectLatest
 
       while (isActive) {
         val pos = if (_isMedia3Active.value) {
           _posState.value ?: 0
         } else if (MpvPlayer.isReady) {
-          MpvPlayer.mpv.getPropertyDouble("time-pos")?.toInt()
-            ?: MpvPlayer.mpv.getPropertyInt("time-pos")
-            ?: 0
+          withContext(Dispatchers.IO) {
+            MpvPlayer.mpv.getPropertyDouble("time-pos")?.toInt()
+              ?: MpvPlayer.mpv.getPropertyInt("time-pos")
+              ?: 0
+          }
         } else {
           0
         }
@@ -1735,20 +1743,23 @@ class PlayerViewModel(
         _nextEpisodeRemaining.value = nextPrompt?.let { (it.targetSeconds - pos).coerceAtLeast(0) } ?: 0
 
         // Shader Peek availability follows the video height and prefs.
-        updateShaderPeek()
+        val rawSub = if (!_isMedia3Active.value && MpvPlayer.isReady) {
+          withContext(Dispatchers.IO) {
+            updateShaderPeek()
+            runCatching { MpvPlayer.mpv.getPropertyString("sub-text") }.getOrNull()
+          }
+        } else {
+          updateShaderPeek()
+          null
+        }
 
         // Track the latest subtitle line for Explain (keeps the last
         // non-blank line so the sheet stays useful between lines).
-        if (!_isMedia3Active.value && MpvPlayer.isReady) {
-          runCatching {
-            val rawSub = MpvPlayer.mpv.getPropertyString("sub-text")
-            if (!rawSub.isNullOrBlank() && rawSub != lastRawSub) {
-              lastRawSub = rawSub
-              val cleaned = cleanSubtitleText(rawSub)
-              if (cleaned.isNotBlank() && cleaned != _subtitleLine.value) {
-                _subtitleLine.value = cleaned
-              }
-            }
+        if (!rawSub.isNullOrBlank() && rawSub != lastRawSub) {
+          lastRawSub = rawSub
+          val cleaned = cleanSubtitleText(rawSub)
+          if (cleaned.isNotBlank() && cleaned != _subtitleLine.value) {
+            _subtitleLine.value = cleaned
           }
         }
         delay(1000)
@@ -2161,6 +2172,10 @@ class PlayerViewModel(
     pendingPauseDeadlineMs = android.os.SystemClock.uptimeMillis() + 250L
     _pausedState.value = targetPaused
 
+    // Cancel any pending delayed audio-focus abandon whenever pause state flips.
+    pauseAudioFocusJob?.cancel()
+    pauseAudioFocusJob = null
+
     if (_isMedia3Active.value) {
       viewModelScope.launch {
         if (seq != pauseSequence.get()) return@launch
@@ -2168,12 +2183,13 @@ class PlayerViewModel(
         if (targetPaused) {
           media3.setPaused(true)
           if (manageAudioFocus) {
-            host.abandonAudioFocus()
+            scheduleAbandonAudioFocus(seq)
           }
         } else {
           if (manageAudioFocus) {
-            host.requestAudioFocus()
+            withContext(Dispatchers.IO) { host.requestAudioFocus() }
           }
+          if (seq != pauseSequence.get()) return@launch
           media3.setPaused(false)
         }
       }
@@ -2181,18 +2197,29 @@ class PlayerViewModel(
     }
 
     viewModelScope.launch {
-      if (seq != pauseSequence.get()) return@launch
-      if (!targetPaused && manageAudioFocus) {
-        host.requestAudioFocus()
-      }
       withContext(pauseDispatcher) {
         if (seq != pauseSequence.get()) return@withContext
+        if (!targetPaused && manageAudioFocus) {
+          host.requestAudioFocus()
+        }
         if (MpvPlayer.isReady) {
           MpvPlayer.mpv.setPropertyBoolean("pause", targetPaused)
         }
       }
       if (targetPaused && manageAudioFocus && seq == pauseSequence.get()) {
-        host.abandonAudioFocus()
+        scheduleAbandonAudioFocus(seq)
+      }
+    }
+  }
+
+  private fun scheduleAbandonAudioFocus(seq: Long) {
+    pauseAudioFocusJob?.cancel()
+    pauseAudioFocusJob = viewModelScope.launch {
+      delay(1500L)
+      if (seq == pauseSequence.get() && _pausedState.value == true) {
+        withContext(Dispatchers.IO) {
+          host.abandonAudioFocus()
+        }
       }
     }
   }

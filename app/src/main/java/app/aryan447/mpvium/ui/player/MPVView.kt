@@ -12,6 +12,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import androidx.compose.ui.graphics.luminance
 import app.aryan447.mpvium.preferences.AdvancedPreferences
+import app.aryan447.mpvium.preferences.AudioOutputDriver
 import app.aryan447.mpvium.preferences.AudioPreferences
 import app.aryan447.mpvium.preferences.DecoderPreferences
 import app.aryan447.mpvium.preferences.MpvConfigOwnershipPolicy
@@ -60,12 +61,19 @@ class MPVView(
     super.surfaceDestroyed(holder)
   }
 
+  fun resetFrameRateHint() {
+    lastAppliedFrameRate = 0f
+  }
+
   /**
    * Hints the video's frame rate to the Android Surface (API 30+) so 90/120 Hz
    * displays can seamlessly step down their refresh rate during playback.
    */
   fun syncSurfaceFrameRate() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !isSurfaceReady) return
+    // Already applied for the active file and surface; avoid a synchronous JNI
+    // property read on every MPV_EVENT_PLAYBACK_RESTART after pause/resume.
+    if (lastAppliedFrameRate > 0f) return
     val fps = runCatching {
       MpvPlayer.mpv.getPropertyDouble("container-fps")
         ?: MpvPlayer.mpv.getPropertyDouble("estimated-vf-fps")
@@ -334,6 +342,14 @@ class MPVView(
     // Disable MPV's automatic audio selection
     // App will handle track selection manually via TrackSelector to respect user choices
     MpvConfigWriter.setOptionString("alang", "")
+    val audioOutputDriver = audioPreferences.audioOutputDriver.get()
+    if (audioOutputDriver != AudioOutputDriver.Auto && audioOutputDriver.value.isNotEmpty()) {
+      MpvConfigWriter.setOptionString("ao", audioOutputDriver.value)
+    }
+    MpvConfigWriter.setOptionString(
+      "audio-stream-silence",
+      if (audioPreferences.keepAudioActiveWhenPaused.get()) "yes" else "no",
+    )
     MpvConfigWriter.setOptionString("audio-delay", (audioPreferences.defaultAudioDelay.get() / 1000.0).toString())
     MpvConfigWriter.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())
     MpvConfigWriter.setOptionString("volume-max", (audioPreferences.volumeBoostCap.get() + 100).toString())

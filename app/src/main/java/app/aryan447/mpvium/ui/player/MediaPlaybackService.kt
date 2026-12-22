@@ -25,6 +25,8 @@ import app.aryan447.mpvium.R
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
 import app.aryan447.mpvium.preferences.PlayerPreferences
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -285,41 +287,108 @@ class MediaPlaybackService :
     sessionToken = mediaSession.sessionToken
   }
 
-  private fun updateMediaSession() {
+  private val serviceScope = kotlinx.coroutines.CoroutineScope(
+    kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+  )
+  private var lastMetadataTitle: String? = null
+  private var lastMetadataArtist: String? = null
+  private var lastMetadataDuration: Long = -1L
+  private var lastMetadataThumbnail: Bitmap? = null
+  private var lastNotificationTitle: String? = null
+  private var lastNotificationArtist: String? = null
+  private var lastNotificationPaused: Boolean? = null
+  private var lastNotificationThumbnail: Bitmap? = null
+  private val updatePending = java.util.concurrent.atomic.AtomicBoolean(false)
+  private val forceMetadataRefresh = java.util.concurrent.atomic.AtomicBoolean(true)
+  private val forceNotificationRefresh = java.util.concurrent.atomic.AtomicBoolean(true)
+
+  private fun scheduleMediaSessionUpdate(
+    metadataChanged: Boolean = false,
+    notificationChanged: Boolean = false,
+  ) {
+    if (metadataChanged) forceMetadataRefresh.set(true)
+    if (notificationChanged) forceNotificationRefresh.set(true)
+    if (!updatePending.compareAndSet(false, true)) return
+    serviceScope.launch {
+      try {
+        while (true) {
+          val metaDirty = forceMetadataRefresh.getAndSet(false)
+          val notifDirty = forceNotificationRefresh.getAndSet(false)
+          updateMediaSession(
+            refreshMetadata = metaDirty,
+            refreshNotification = notifDirty,
+          )
+          updatePending.set(false)
+          // Re-check in case another event landed just before clearing updatePending.
+          if (!forceMetadataRefresh.get() && !forceNotificationRefresh.get()) break
+          if (!updatePending.compareAndSet(false, true)) break
+        }
+      } catch (e: Exception) {
+        updatePending.set(false)
+        Log.e(TAG, "Error scheduling MediaSession update", e)
+      }
+    }
+  }
+
+  private fun updateMediaSession(
+    refreshMetadata: Boolean = true,
+    refreshNotification: Boolean = true,
+  ) {
+    if (!::mediaSession.isInitialized) return
     try {
       // Ensure we have valid media title
       val title = mediaTitle.ifBlank { "Unknown Video" }
+      val artist = mediaArtist
+      val currentThumb = thumbnail
+      val isPaused = paused
 
-      // Update metadata
-      val duration = if (MpvPlayer.isReady) {
-        runCatching { MpvPlayer.mpv.getPropertyDouble("duration")?.times(1000)?.toLong() }.getOrNull() ?: 0L
-      } else {
-        (Media3PlayerHolder.current?.durationSeconds?.value ?: 0) * 1000L
+      // Only push MediaMetadataCompat (which parcels the artwork Bitmap twice over
+      // Binder IPC) when title, artist, duration, or thumbnail actually changed.
+      if (refreshMetadata ||
+        title != lastMetadataTitle ||
+        artist != lastMetadataArtist ||
+        currentThumb !== lastMetadataThumbnail
+      ) {
+        val duration = if (MpvPlayer.isReady) {
+          runCatching { MpvPlayer.mpv.getPropertyDouble("duration")?.times(1000)?.toLong() }.getOrNull() ?: 0L
+        } else {
+          (Media3PlayerHolder.current?.durationSeconds?.value ?: 0) * 1000L
+        }
+
+        if (title != lastMetadataTitle ||
+          artist != lastMetadataArtist ||
+          duration != lastMetadataDuration ||
+          currentThumb !== lastMetadataThumbnail
+        ) {
+          val metadataBuilder =
+            MediaMetadataCompat
+              .Builder()
+              .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+              .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
+              .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
+              .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
+
+          currentThumb?.let {
+            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
+            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, it)
+          }
+          mediaSession.setMetadata(metadataBuilder.build())
+          lastMetadataTitle = title
+          lastMetadataArtist = artist
+          lastMetadataDuration = duration
+          lastMetadataThumbnail = currentThumb
+        }
       }
 
-      val metadataBuilder =
-        MediaMetadataCompat
-          .Builder()
-          .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-          .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, mediaArtist)
-          .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
-          .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
-
-      thumbnail?.let {
-        metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
-        metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, it)
-      }
-      mediaSession.setMetadata(metadataBuilder.build())
-
-      // Update playback state
+      // Update lightweight playback state without Bitmaps
       val position = if (MpvPlayer.isReady) {
         runCatching { MpvPlayer.mpv.getPropertyDouble("time-pos")?.times(1000)?.toLong() }.getOrNull() ?: 0L
       } else {
         ((Media3PlayerHolder.current?.precisePositionSeconds?.value ?: 0f) * 1000f).toLong()
       }
 
-      val state = if (paused) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_PLAYING
-      val speed = if (paused) 0f else if (MpvPlayer.isReady) {
+      val state = if (isPaused) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_PLAYING
+      val speed = if (isPaused) 0f else if (MpvPlayer.isReady) {
         runCatching { MpvPlayer.mpv.getPropertyFloat("speed") }.getOrNull() ?: 1.0f
       } else {
         Media3PlayerHolder.current?.playbackSpeed?.value ?: 1.0f
@@ -340,8 +409,20 @@ class MediaPlaybackService :
           .build(),
       )
 
-      // Update notification
-      updateNotification()
+      // Only repost the foreground notification (which re-parcels the largeIcon Bitmap)
+      // when visible notification content actually changed.
+      if (refreshNotification ||
+        isPaused != lastNotificationPaused ||
+        title != lastNotificationTitle ||
+        artist != lastNotificationArtist ||
+        currentThumb !== lastNotificationThumbnail
+      ) {
+        lastNotificationPaused = isPaused
+        lastNotificationTitle = title
+        lastNotificationArtist = artist
+        lastNotificationThumbnail = currentThumb
+        updateNotification()
+      }
     } catch (e: Exception) {
       Log.e(TAG, "Error updating MediaSession", e)
     }
@@ -439,7 +520,7 @@ class MediaPlaybackService :
   ) {
     if (property == "pause") {
       paused = value
-      updateMediaSession()
+      scheduleMediaSessionUpdate(metadataChanged = false, notificationChanged = true)
     }
   }
 
@@ -451,12 +532,12 @@ class MediaPlaybackService :
       "media-title" -> {
         if (value.isNotBlank()) {
           mediaTitle = value
-          updateMediaSession()
+          scheduleMediaSessionUpdate(metadataChanged = true, notificationChanged = true)
         }
       }
       "metadata/artist" -> {
         mediaArtist = value
-        updateMediaSession()
+        scheduleMediaSessionUpdate(metadataChanged = true, notificationChanged = true)
       }
     }
   }
@@ -466,7 +547,7 @@ class MediaPlaybackService :
     value: Double,
   ) {
     if (property == "speed") {
-      updateMediaSession()
+      scheduleMediaSessionUpdate(metadataChanged = false, notificationChanged = false)
     }
   }
 
@@ -477,7 +558,9 @@ class MediaPlaybackService :
 
   override fun event(eventId: Int, data: MPVNode) {
     when (eventId) {
-      MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> updateMediaSession()
+      MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+        scheduleMediaSessionUpdate(metadataChanged = false, notificationChanged = false)
+      }
       MPV.mpvEvent.MPV_EVENT_SHUTDOWN -> {
         Log.d(TAG, "MPV shutdown event received, stopping service")
         stopSelf()
@@ -490,6 +573,7 @@ class MediaPlaybackService :
       Log.d(TAG, "Service destroyed")
 
       isServiceRunning = false
+      serviceScope.cancel()
 
       // Remove MPV observer safely
       if (MpvPlayer.isReady) {

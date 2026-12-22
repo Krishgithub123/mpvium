@@ -465,6 +465,13 @@
   <string name="pref_audio_channels_mono">Mono</string>
   <string name="pref_audio_channels_stereo">Stereo</string>
   <string name="pref_audio_channels_stereo_reversed">Reversed Stereo</string>
+  <string name="pref_audio_output_driver_title">Audio output</string>
+  <string name="pref_audio_output_driver_auto">Auto (AudioTrack)</string>
+  <string name="pref_audio_output_driver_audiotrack">AudioTrack</string>
+  <string name="pref_audio_output_driver_aaudio">AAudio</string>
+  <string name="pref_audio_output_driver_opensles">OpenSL ES</string>
+  <string name="pref_audio_keep_active_when_paused_title">Keep audio active when paused</string>
+  <string name="pref_audio_keep_active_when_paused_summary">Feeds silence while paused for smoother resume across decoders; uses slightly more battery while paused</string>
   <string name="pref_audio_preferred_language">Audio language(s) to be selected by default on a video with multiple audio streams, Two- or three-letter languages codes work. Multiple values can be delimited by comma.</string>
   <string name="pref_audio_volume_boost_cap">Volume boost cap</string>
   <string name="pref_audio_volume_step_title">Volume button step</string>

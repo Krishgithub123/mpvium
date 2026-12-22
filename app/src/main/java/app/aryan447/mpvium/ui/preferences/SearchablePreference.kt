@@ -882,6 +882,21 @@ object SearchablePreferences {
                 screen = AudioPreferencesScreen,
             ))
             add(SearchablePreference(
+                key = "audio.output_driver",
+                titleRes = R.string.pref_audio_output_driver_title,
+                keywords = listOf("ao", "output", "driver", "audiotrack", "aaudio", "opensles", "pause", "glitch", "skip"),
+                category = "Audio",
+                screen = AudioPreferencesScreen,
+            ))
+            add(SearchablePreference(
+                key = "audio.keep_active_when_paused",
+                titleRes = R.string.pref_audio_keep_active_when_paused_title,
+                summaryRes = R.string.pref_audio_keep_active_when_paused_summary,
+                keywords = listOf("silence", "pause", "resume", "smooth", "skip", "glitch", "audio-stream-silence"),
+                category = "Audio",
+                screen = AudioPreferencesScreen,
+            ))
+            add(SearchablePreference(
                 key = "audio.volume_boost_cap",
                 titleRes = R.string.pref_audio_volume_boost_cap,
                 keywords = listOf("volume", "boost", "cap", "maximum", "amplify"),

@@ -75,8 +75,10 @@ enum class MpvConfigOwnership(
     optionNames =
       setOf(
         "alang",
+        "ao",
         "audio-delay",
         "audio-pitch-correction",
+        "audio-stream-silence",
         "volume-max",
       ),
   ),

@@ -97,6 +97,7 @@
 
 ### Fixed
 
+- Added **Audio output** (`Auto (AudioTrack)`, `AudioTrack`, `AAudio`, `OpenSL ES`) and **Keep audio active when paused** (default on; uses slightly more battery while paused) in Settings → Audio, and moved pause/resume audio focus, MediaSession updates, and polling JNI calls off the main and mpv event threads to reduce play/pause skips across HW, HW+, and SW decoders.
 - Fixed the Back button in the Classic layout's portrait top bar expanding over the video and blocking taps on the seekbar, pause, and skip buttons.
 - Fixed the One-Handed Thumb Arc menu keeping its old height above the controls after switching between the Classic and Zen player layouts.
 - Seeking in WebDAV streams reuses the open connection instead of reconnecting on every seek.
