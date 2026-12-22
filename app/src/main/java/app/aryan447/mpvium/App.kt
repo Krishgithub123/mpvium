@@ -53,6 +53,7 @@ class App : Application() {
     AnnouncementNotificationHelper.createNotificationChannel(this)
     if (appearancePreferences.announcementsEnabled.get()) {
       AnnouncementWorker.schedulePeriodic(this, appearancePreferences.notificationCheckInterval.get())
+    }
 
     // Start Companion Mode LAN server/discovery if enabled
     applicationScope.launch(Dispatchers.IO) {
@@ -60,6 +61,11 @@ class App : Application() {
         companionManager.start()
       }
     }
+    // Sync launcher icon alias with active preference on startup
+    applicationScope.launch(Dispatchers.IO) {
+      runCatching {
+        app.aryan447.mpvium.preferences.AppIconManager.sync(this@App, appearancePreferences.appIcon.get())
+      }
     }
   }
 }

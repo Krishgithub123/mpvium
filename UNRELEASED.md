@@ -53,6 +53,16 @@
 - YouTube playlist links now load every video into the player queue, so next, previous, shuffle, and repeat work across the playlist.
 - Added an optional Support link in About that opens the website's support page.
 - Added four keyless subtitle sources — SubtitleCat, Moviesubtitles.org, Tvsubtitles, and MySubs — to online subtitle search, with a Keyless Sources filter in Settings → Subtitles.
+## Unreleased
+
+<!-- Scratch pad. One short line per user-facing change while you work.
+     At release time these are rewritten into the announcement style used in
+     CHANGELOG.md — see AGENTS.md → "What's New". -->
+
+### Added
+
+- Dual app icon switcher (Portal & Classic) in Appearance settings with dynamic zoom-through mask reveal splash screen.
+## Added
 - Added a Stream Quality selector (Auto, Highest, Data Saver, 4K, 2K, 1080p, 720p, 480p, 240p, 144p) in the player menu for YouTube and network streams.
 - Automatically lift subtitles above the seekbar and playback controls when the player UI is visible and subtitles fall below the seekbar, with a toggle in Settings → Subtitles → Avoid seekbar overlap.
 - Added an optional Precise volume setting (on by default) under Player → Gestures so touch gestures can adjust volume in 1% steps while hardware volume buttons keep using system volume steps.
