@@ -24,6 +24,7 @@ junit = "4.13.2"
 robolectric = "4.18.1"
 newpipeExtractor = "v0.27.1"
 media3 = "1.6.1"
+workRuntimeKtx = "2.10.0"
 
 [libraries]
 androidx-palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
@@ -92,6 +93,7 @@ androidx-media3-exoplayer-dash = { group = "androidx.media3", name = "media3-exo
 androidx-media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
 androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 androidx-media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
 
 [bundles]
 koin = ["koin-core", "koin-android", "koin-compose", "koin-viewmodel"]

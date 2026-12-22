@@ -2,6 +2,7 @@
 - Added built-in **Dynamic Crop** as an optional aspect-ratio mode alongside Fit Screen, Stretch, and Crop to automatically detect and crop black bars without external Lua scripts (automatically falling back from `HW+` to `HW` while active).
 - Added per-folder custom folder icon color overrides (via each folder card's menu or single-folder selection bar) with a Material 3 Expressive color picker and Reset to theme option.
 - Added a **Next episode** prompt chip with remaining seconds and swipe-to-dismiss in place of the bottom-right action pill during ending credits (with a **Next episode prompt** toggle in Settings → Player → Seeking).
+- Added pull-based announcement and update notifications with a **Notifications** inbox in Home's menu, configurable check frequency (Every 6/12/24 hours or Never) in Settings → About, per-show TMDB episode release subscriptions in Series Detail, local notification support, and a D-Pad-navigable in-app dialog fallback.
 - Added a separate **mpvium GitHub** coexist APK (`mpvium-github-universal`) to GitHub releases with its own package ID (`app.aryan447.mpvium.github`) so stable GitHub and Play Store builds can be installed side-by-side.
 - Added optional two-finger trackpad swipe gestures (off by default in Settings → Player → Gestures) for seeking, volume, and brightness.
 - Added a notification dot beside the **mpvium** wordmark on Home after app updates that prompts to open the online changelog (`mpvium.pages.dev/changelog`).
