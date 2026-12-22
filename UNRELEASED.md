@@ -107,3 +107,10 @@
 - Fixed Media3 seekbar scrubbing flashing a loading indicator on every drag frame and triggering transient Source errors.
 - Fixed stutter right after app launch and when switching between Home and Titles tabs by eliminating duplicate startup library scans, batching metadata updates, and preserving tab state.
 - Fixed the video metadata cache being wiped on startup for libraries with more than 999 videos, reduced memory and per-frame allocations during thumbnail loading, folder browsing, WebDAV seeking, and wavy seekbar playback, and stopped idle background polling when Media3 or Frame Navigation is paused.
+## Added
+
+- Extensions system in Library with built-in movie/series catalog discovery, Stremio add-on support, direct HTTP/HTTPS stream playback, and Save to Library (Titles & Speed Binge).
+
+## Changed
+
+## Fixed

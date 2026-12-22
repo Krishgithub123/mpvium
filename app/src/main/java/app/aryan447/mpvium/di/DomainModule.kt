@@ -5,6 +5,11 @@ import app.aryan447.mpvium.domain.audio.AudioCollectionsRepository
 import app.aryan447.mpvium.domain.audio.AudioArtworkStore
 import app.aryan447.mpvium.domain.audio.AudioRepository
 import app.aryan447.mpvium.domain.companion.CompanionManager
+import app.aryan447.mpvium.domain.extensions.DirectUrlStreamResolver
+import app.aryan447.mpvium.domain.extensions.ExtensionProvider
+import app.aryan447.mpvium.domain.extensions.ExtensionRepository
+import app.aryan447.mpvium.domain.extensions.StreamResolver
+import app.aryan447.mpvium.domain.extensions.stremio.StremioExtensionProvider
 import app.aryan447.mpvium.domain.streaming.LibraryIndexRepository
 import app.aryan447.mpvium.domain.streaming.SeriesDetector
 import app.aryan447.mpvium.domain.streaming.StreamingArtworkStore
@@ -47,4 +52,15 @@ val domainModule = module {
     single { AnnouncementRepository(get()) }
     single { EpisodeReleaseChecker(get(), get()) }
     single { CompanionManager(androidContext(), get(), get(), get()) }
+    single<StreamResolver> { DirectUrlStreamResolver() }
+    single<ExtensionProvider> { StremioExtensionProvider(get(), get()) }
+    single {
+      ExtensionRepository(
+        dao = get(),
+        providers = getAll(),
+        streamResolver = get(),
+        json = get(),
+        savedMediaDao = get(),
+      )
+    }
 }

@@ -560,6 +560,52 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
   }
 }
 
+/**
+ * Migration from version 11 to version 12:
+ * Adds extensions and saved_extension_media tables for Stremio-compatible extensions.
+ */
+val MIGRATION_11_12 = object : Migration(11, 12) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+    db.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS `extensions` (
+        `id` TEXT NOT NULL,
+        `providerType` TEXT NOT NULL,
+        `manifestUrl` TEXT NOT NULL,
+        `baseUrl` TEXT NOT NULL,
+        `name` TEXT NOT NULL,
+        `version` TEXT NOT NULL,
+        `description` TEXT NOT NULL,
+        `logoUrl` TEXT,
+        `backgroundUrl` TEXT,
+        `enabled` INTEGER NOT NULL,
+        `capabilitiesJson` TEXT NOT NULL,
+        `installedAt` INTEGER NOT NULL,
+        `updatedAt` INTEGER NOT NULL,
+        PRIMARY KEY(`id`)
+      )
+      """.trimIndent()
+    )
+    db.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS `saved_extension_media` (
+        `compositeKey` TEXT NOT NULL,
+        `extensionId` TEXT NOT NULL,
+        `mediaType` TEXT NOT NULL,
+        `mediaId` TEXT NOT NULL,
+        `title` TEXT NOT NULL,
+        `posterUrl` TEXT,
+        `backdropUrl` TEXT,
+        `releaseYear` INTEGER,
+        `rating` REAL,
+        `savedAt` INTEGER NOT NULL,
+        PRIMARY KEY(`compositeKey`)
+      )
+      """.trimIndent()
+    )
+  }
+}
+
 
 val DatabaseModule =
   module {
@@ -575,7 +621,7 @@ val DatabaseModule =
       Room
         .databaseBuilder(context, MpviumDatabase::class.java, "mpvium.db")
         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
         .fallbackToDestructiveMigration(true) // Fallback if migration fails (last resort)
         .build()
     }
@@ -619,6 +665,14 @@ val DatabaseModule =
 
     single {
       get<MpviumDatabase>().customSeriesDao()
+    }
+
+    single {
+      get<MpviumDatabase>().extensionDao()
+    }
+
+    single {
+      get<MpviumDatabase>().savedExtensionMediaDao()
     }
 
     single {

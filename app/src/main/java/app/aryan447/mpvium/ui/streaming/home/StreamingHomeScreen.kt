@@ -114,6 +114,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.aryan447.mpvium.R
+import app.aryan447.mpvium.domain.extensions.ExtensionRepository
+import app.aryan447.mpvium.domain.extensions.SavedExtensionMedia
 import app.aryan447.mpvium.domain.media.model.VideoFolder
 import app.aryan447.mpvium.preferences.AppearancePreferences
 import app.aryan447.mpvium.preferences.FoldersPreferences
@@ -131,6 +133,7 @@ import app.aryan447.mpvium.ui.browser.dialogs.MarkAsDialog
 import app.aryan447.mpvium.ui.browser.states.EmptyState
 import app.aryan447.mpvium.ui.browser.videolist.VideoListScreen
 import app.aryan447.mpvium.ui.notifications.NotificationsScreen
+import app.aryan447.mpvium.ui.extensions.ExtensionMediaDetailScreen
 import app.aryan447.mpvium.ui.preferences.PreferencesScreen
 import app.aryan447.mpvium.ui.audio.AudioPlayerLauncher
 import app.aryan447.mpvium.ui.streaming.components.ContinueListeningRow
@@ -176,6 +179,8 @@ object StreamingHomeScreen : Screen {
     val state by viewModel.uiState.collectAsState()
     val appearancePreferences = koinInject<AppearancePreferences>()
     val foldersPreferences = koinInject<FoldersPreferences>()
+    val extensionRepository = koinInject<ExtensionRepository>()
+    val savedExtensionMedia by extensionRepository.observeSavedLibrary().collectAsState(initial = emptyList())
     val showSpeedBinge by appearancePreferences.showSpeedBinge.collectAsState()
     val showFeaturedHero by appearancePreferences.showFeaturedHero.collectAsState()
     val showPosterRatings by appearancePreferences.showPosterRatings.collectAsState()
@@ -377,6 +382,7 @@ object StreamingHomeScreen : Screen {
               state.continueWatching,
               state.series,
               state.movies,
+              savedExtensionMedia,
               state.selectedCategory,
               isTv,
             ) {
@@ -384,6 +390,7 @@ object StreamingHomeScreen : Screen {
                 continueWatching = state.continueWatching,
                 seriesList = state.series,
                 movieList = state.movies,
+                savedExtensionMedia = savedExtensionMedia,
                 category = state.selectedCategory,
                 isTv = isTv,
               )
@@ -562,6 +569,17 @@ object StreamingHomeScreen : Screen {
                                         is SpeedBingeItem.MovieItem -> {
                                           MediaUtils.playFile(bingeItem.movie.video, context, "speed_binge_movie")
                                         }
+                                        is SpeedBingeItem.ExtensionItem -> {
+                                          backstack.add(
+                                            ExtensionMediaDetailScreen(
+                                              extensionId = bingeItem.media.extensionId,
+                                              mediaType = bingeItem.media.mediaType,
+                                              mediaId = bingeItem.media.mediaId,
+                                              fallbackTitle = bingeItem.media.title,
+                                              fallbackPosterUrl = bingeItem.media.posterUrl,
+                                            )
+                                          )
+                                        }
                                       }
                                     },
                                     onLongClick = {
@@ -574,6 +592,17 @@ object StreamingHomeScreen : Screen {
                                         }
                                         is SpeedBingeItem.MovieItem -> {
                                           backstack.add(MovieDetailScreen(bingeItem.movie.video.id, bingeItem.movie.title))
+                                        }
+                                        is SpeedBingeItem.ExtensionItem -> {
+                                          backstack.add(
+                                            ExtensionMediaDetailScreen(
+                                              extensionId = bingeItem.media.extensionId,
+                                              mediaType = bingeItem.media.mediaType,
+                                              mediaId = bingeItem.media.mediaId,
+                                              fallbackTitle = bingeItem.media.title,
+                                              fallbackPosterUrl = bingeItem.media.posterUrl,
+                                            )
+                                          )
                                         }
                                       }
                                     },
@@ -1417,6 +1446,7 @@ private fun buildSpeedBingeItems(
   continueWatching: List<ContinueWatchingItem>,
   seriesList: List<LocalSeries>,
   movieList: List<LocalMovie>,
+  savedExtensionMedia: List<SavedExtensionMedia>,
   category: StreamingCategory,
   isTv: Boolean = false,
 ): List<SpeedBingeItem> {
@@ -1451,7 +1481,9 @@ private fun buildSpeedBingeItems(
         .filterNot { lastPlayed != null && !lastPlayed.isSeries && it.video.path == lastPlayed.video.path }
         .map { SpeedBingeItem.MovieItem(it) }
 
-      val combinedRemaining = (remainingSeries + remainingMovies).sortedWith(
+      val savedItems = savedExtensionMedia.map { SpeedBingeItem.ExtensionItem(it) }
+
+      val combinedRemaining = (remainingSeries + remainingMovies + savedItems).sortedWith(
         compareByDescending<SpeedBingeItem> { it.progressPercentage > 0f && it.progressPercentage < 1f }
           .thenBy { it.title.lowercase(java.util.Locale.getDefault()) }
       )
@@ -1462,9 +1494,10 @@ private fun buildSpeedBingeItems(
       if (lastPlayed != null && lastPlayed.isSeries) {
         result.add(SpeedBingeItem.LastPlayed(lastPlayed))
       }
-      val remainingSeries = seriesList
+      val remainingSeries = (seriesList
         .filterNot { lastPlayed != null && lastPlayed.isSeries && it.id == lastPlayed.seriesId }
-        .map { SpeedBingeItem.SeriesItem(it) }
+        .map { SpeedBingeItem.SeriesItem(it) } +
+        savedExtensionMedia.filter { it.isSeries }.map { SpeedBingeItem.ExtensionItem(it) })
         .sortedWith(
           compareByDescending<SpeedBingeItem> { it.progressPercentage > 0f && it.progressPercentage < 1f }
             .thenBy { it.title.lowercase(java.util.Locale.getDefault()) }
@@ -1476,9 +1509,10 @@ private fun buildSpeedBingeItems(
       if (lastPlayed != null && !lastPlayed.isSeries) {
         result.add(SpeedBingeItem.LastPlayed(lastPlayed))
       }
-      val remainingMovies = libraryMovies
+      val remainingMovies = (libraryMovies
         .filterNot { lastPlayed != null && !lastPlayed.isSeries && it.video.path == lastPlayed.video.path }
-        .map { SpeedBingeItem.MovieItem(it) }
+        .map { SpeedBingeItem.MovieItem(it) } +
+        savedExtensionMedia.filter { !it.isSeries }.map { SpeedBingeItem.ExtensionItem(it) })
         .sortedWith(
           compareByDescending<SpeedBingeItem> { it.progressPercentage > 0f && it.progressPercentage < 1f }
             .thenBy { it.title.lowercase(java.util.Locale.getDefault()) }
