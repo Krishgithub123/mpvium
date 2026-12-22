@@ -68,7 +68,7 @@ suspend fun loadCustomFontEntries(context: Context): List<CustomFontEntry> =
     val fontFiles =
       fontsDir
         .listFiles()
-        ?.filter { it.isFile && it.name.lowercase(Locale.ROOT).matches(".*\\.[ot]tf$".toRegex()) }
+        ?.filter { it.isFile && it.name.lowercase(Locale.ROOT).matches(FONT_FILE_REGEX) }
         .orEmpty()
 
     val entries = mutableListOf<CustomFontEntry>()
