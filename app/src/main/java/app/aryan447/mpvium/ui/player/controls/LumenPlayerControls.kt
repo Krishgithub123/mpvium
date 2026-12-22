@@ -929,7 +929,10 @@ private fun LumenTimelineSection(
   val latestDuration by rememberUpdatedState(duration)
   val latestPosition by rememberUpdatedState(position)
   val latestIsPaused by rememberUpdatedState(isPaused)
+  val latestOnSeekStart by rememberUpdatedState(onSeekStart)
+  val latestOnSeekChange by rememberUpdatedState(onSeekChange)
   val latestOnSeekFinish by rememberUpdatedState(onSeekFinish)
+  val latestOnTransientPause by rememberUpdatedState(onTransientPause)
 
   val displayPos = when {
     isDragging -> dragPosition
@@ -961,6 +964,31 @@ private fun LumenTimelineSection(
   val isSliderFocused by sliderInteraction.collectIsFocusedAsState()
   val sliderState = remember(safeDuration) {
     SliderState(displayPos, 0, 0f..safeDuration)
+  }
+
+  fun finishDrag() {
+    if (!isDragging) return
+    val finalPos = dragPosition
+    val finalSec = finalPos.roundToInt()
+    val shouldResume = hasPausedForDrag && !wasPausedAtDragStart
+    isDragging = false
+    hasPausedForDrag = false
+    lastEmittedSecond = -1
+    settling = true
+    settleTarget = finalPos
+    settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
+    sliderState.value = finalPos.coerceIn(0f, safeDuration)
+    latestOnSeekFinish(finalSec, shouldResume)
+  }
+
+  // Safety net: if Material 3 Slider cancels/ends a drag without invoking
+  // onValueChangeFinished, still complete the seek and resume playback.
+  var prevSliderDragging by remember { mutableStateOf(false) }
+  LaunchedEffect(sliderState.isDragging) {
+    if (prevSliderDragging && !sliderState.isDragging && isDragging) {
+      finishDrag()
+    }
+    prevSliderDragging = sliderState.isDragging
   }
 
   LaunchedEffect(position, isDragging, settling, settleTarget, settleUntilMs, safeDuration) {
@@ -1048,39 +1076,25 @@ private fun LumenTimelineSection(
             settleTarget = Float.NaN
             dragStartValue = clamped
             hasPausedForDrag = false
-            wasPausedAtDragStart = isPaused
+            wasPausedAtDragStart = latestIsPaused
             lastEmittedSecond = -1
-            onSeekStart()
+            latestOnSeekStart()
           }
           // Only pause transiently once the finger actually scrubs away from the
           // tap point so a plain seekbar tap doesn't trigger a redundant pause/resume.
           if (!hasPausedForDrag && kotlin.math.abs(clamped - dragStartValue) >= 0.5f) {
             hasPausedForDrag = true
-            onTransientPause()
+            latestOnTransientPause()
           }
           dragPosition = clamped
           sliderState.value = clamped
           val roundedSec = clamped.roundToInt()
           if (hasPausedForDrag && roundedSec != lastEmittedSecond) {
             lastEmittedSecond = roundedSec
-            onSeekChange(roundedSec)
+            latestOnSeekChange(roundedSec)
           }
         },
-        onValueChangeFinished = {
-          if (isDragging) {
-            val finalPos = dragPosition
-            val finalSec = finalPos.roundToInt()
-            val shouldResume = hasPausedForDrag && !wasPausedAtDragStart
-            isDragging = false
-            hasPausedForDrag = false
-            lastEmittedSecond = -1
-            settling = true
-            settleTarget = finalPos
-            settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
-            sliderState.value = finalPos.coerceIn(0f, safeDuration)
-            latestOnSeekFinish(finalSec, shouldResume)
-          }
-        },
+        onValueChangeFinished = { finishDrag() },
         enabled = duration > 0f,
         interactionSource = sliderInteraction,
         modifier = Modifier

@@ -102,6 +102,7 @@
 
 ### Fixed
 
+- Fixed videos staying paused after releasing the seekbar drag (or cancelling a drag) in Modern, Zen, and Lumen layouts.
 - Holding visible subtitles now reliably enters subtitle drag mode across letterboxed, cropped, and zoomed videos (accounting for multi-line text above the baseline, margins, and small thumb jitter) instead of accidentally activating 2× playback speed.
 - Smoothed seekbar dragging in Classic and Modern layouts by keeping the thumb gliding continuously while dispatching seeks only on whole-second changes, transiently pausing during Modern drags, and adding a trailing-edge seek (50 ms throttle) so stopping mid-drag lands on the exact target.
 - Added the Aspect Ratio button by default to the Classic portrait, Modern, and Zen player control layouts (tap cycles Fit/Stretch/Crop/Dynamic Crop; long-press opens preset and custom ratios).

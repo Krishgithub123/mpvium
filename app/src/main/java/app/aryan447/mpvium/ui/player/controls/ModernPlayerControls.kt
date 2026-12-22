@@ -730,6 +730,7 @@ fun ModernPlayerControls(
 
         // Seekbar track and timers
         var wasPlayerAlreadyPaused by remember { mutableStateOf(false) }
+        var isScrubSessionActive by remember { mutableStateOf(false) }
         androidx.compose.foundation.layout.Box(
           modifier = Modifier.onSizeChanged { seekbarSectionHeightPx = it.height },
         ) {
@@ -743,7 +744,8 @@ fun ModernPlayerControls(
           onSeekTo = { target, isScrubbing ->
             resetControlsTimestamp()
             if (isScrubbing) {
-              if (!isSeeking) {
+              if (!isScrubSessionActive) {
+                isScrubSessionActive = true
                 wasPlayerAlreadyPaused = paused
                 if (!wasPlayerAlreadyPaused) {
                   viewModel.pause(transientPause = true)
@@ -751,10 +753,14 @@ fun ModernPlayerControls(
               }
               viewModel.seekTo(target.roundToInt(), isScrubbing = true)
             } else {
-              if (wasPlayerAlreadyPaused || paused) {
-                viewModel.seekTo(target.roundToInt(), isScrubbing = false)
-              } else {
+              val wasScrubbing = isScrubSessionActive
+              isScrubSessionActive = false
+              val shouldResume = if (wasScrubbing) !wasPlayerAlreadyPaused else !paused
+              wasPlayerAlreadyPaused = false
+              if (shouldResume) {
                 viewModel.seekToAndResume(target.roundToInt())
+              } else {
+                viewModel.seekTo(target.roundToInt(), isScrubbing = false)
               }
             }
           },
@@ -2191,6 +2197,7 @@ fun ModernSeekbarTrack(
             latestOnScrubMultiplierChange(1f)
             dragPosition = preScrubPosition
             latestOnDragPositionChange(dragPosition)
+            latestOnSeekTo(preScrubPosition, false)
           },
           onDrag = { change, dragAmount ->
             change.consume()
