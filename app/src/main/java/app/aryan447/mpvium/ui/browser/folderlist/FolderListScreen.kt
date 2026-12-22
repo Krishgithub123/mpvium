@@ -782,6 +782,12 @@ private fun GridContent(
   onFolderClick: (VideoFolder) -> Unit,
   onFolderLongClick: (VideoFolder) -> Unit,
 ) {
+  val recentlyPlayedParentPath = remember(recentlyPlayedFilePath) {
+    recentlyPlayedFilePath?.let { File(it).parent }
+  }
+  val newCountByBucketId = remember(foldersWithNewCount) {
+    foldersWithNewCount.associate { it.folder.bucketId to it.newVideoCount }
+  }
   Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
       columns = GridCells.Fixed(folderGridColumns),
@@ -795,16 +801,14 @@ private fun GridContent(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      items(folders.size) { index ->
+      items(
+        count = folders.size,
+        key = { folders[it].bucketId },
+        contentType = { "folder" },
+      ) { index ->
         val folder = folders[index]
-        val isRecentlyPlayed = recentlyPlayedFilePath?.let { filePath ->
-          val file = File(filePath)
-          file.parent == folder.path
-        } ?: false
-
-        val newCount = foldersWithNewCount
-          .find { it.folder.bucketId == folder.bucketId }
-          ?.newVideoCount ?: 0
+        val isRecentlyPlayed = recentlyPlayedParentPath == folder.path
+        val newCount = newCountByBucketId[folder.bucketId] ?: 0
 
         FolderCard(
           folder = folder,
@@ -858,6 +862,12 @@ private fun ListContent(
 ) {
   val browserPreferences = koinInject<BrowserPreferences>()
   val compactFolders by browserPreferences.compactFolders.collectAsState()
+  val recentlyPlayedParentPath = remember(recentlyPlayedFilePath) {
+    recentlyPlayedFilePath?.let { File(it).parent }
+  }
+  val newCountByBucketId = remember(foldersWithNewCount) {
+    foldersWithNewCount.associate { it.folder.bucketId to it.newVideoCount }
+  }
   Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
       state = listState,
@@ -869,15 +879,13 @@ private fun ListContent(
       ),
       verticalArrangement = Arrangement.spacedBy(if (compactFolders) 2.dp else 6.dp),
     ) {
-      items(folders) { folder ->
-        val isRecentlyPlayed = recentlyPlayedFilePath?.let { filePath ->
-          val file = File(filePath)
-          file.parent == folder.path
-        } ?: false
-
-        val newCount = foldersWithNewCount
-          .find { it.folder.bucketId == folder.bucketId }
-          ?.newVideoCount ?: 0
+      items(
+        items = folders,
+        key = { it.bucketId },
+        contentType = { "folder" },
+      ) { folder ->
+        val isRecentlyPlayed = recentlyPlayedParentPath == folder.path
+        val newCount = newCountByBucketId[folder.bucketId] ?: 0
 
         FolderCard(
           folder = folder,

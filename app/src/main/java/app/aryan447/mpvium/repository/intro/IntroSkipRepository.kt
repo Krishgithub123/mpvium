@@ -82,9 +82,11 @@ class IntroSkipRepository(
     private const val THE_INTRO_DB_BASE = "https://api.theintrodb.org/v4/media"
     private const val DISK_CACHE_FILE_NAME = "intro_skip_cache_v1.json"
 
+    private val NON_ALNUM_UNICODE_REGEX = Regex("""[^\p{L}\p{N}]""")
+
     fun normalizeKey(title: String): String =
       title.lowercase(java.util.Locale.ROOT)
-        .replace(Regex("""[^\p{L}\p{N}]"""), "")
+        .replace(NON_ALNUM_UNICODE_REGEX, "")
         .trim()
   }
 
@@ -293,7 +295,12 @@ class IntroSkipRepository(
     }
     withContext(Dispatchers.IO) {
       try {
-        diskFile.writeText(json.encodeToString(snapshot))
+        val tempFile = File(diskFile.parentFile, "${diskFile.name}.tmp")
+        tempFile.writeText(json.encodeToString(snapshot))
+        if (!tempFile.renameTo(diskFile)) {
+          diskFile.writeText(json.encodeToString(snapshot))
+          tempFile.delete()
+        }
       } catch (e: Exception) {
         Log.w(TAG, "Failed to persist intro-skip disk cache", e)
       }

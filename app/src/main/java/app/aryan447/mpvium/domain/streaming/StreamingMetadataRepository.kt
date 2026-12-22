@@ -123,12 +123,14 @@ class StreamingMetadataRepository(
     private const val SERIES_KEY_PREFIX = "series_"
     private const val MOVIE_KEY_PREFIX = "movie_"
 
+    private val NON_ALNUM_UNICODE_REGEX = Regex("""[^\p{L}\p{N}]""")
+
     // Keep Unicode letters and digits: stripping everything outside a-z0-9
     // collapses all Japanese/Chinese/Korean/Arabic titles to the same cache
     // key, making every show share one poster (and every movie, one match).
     fun normalizeKey(title: String): String =
       title.lowercase(java.util.Locale.ROOT)
-        .replace(Regex("""[^\p{L}\p{N}]"""), "")
+        .replace(NON_ALNUM_UNICODE_REGEX, "")
         .trim()
 
     fun seriesKeyFor(seriesId: String): String = "$SERIES_KEY_PREFIX$seriesId"
@@ -355,9 +357,6 @@ class StreamingMetadataRepository(
         var overview = match.overview
         var year = match.releaseYear ?: series.year
         var rating: Float? = wyzieRepository.getTmdbRating(match.id, isTv = true) ?: match.voteAverage?.takeIf { it > 0f }
-
-        // Try getting full TV show details
-        val showDetails = runCatching { wyzieRepository.getTvShowDetails(match.id).getOrNull() }.getOrNull()
 
         val episodeStills = mutableMapOf<String, String>()
         val episodeTitles = mutableMapOf<String, String>()

@@ -55,6 +55,21 @@ class StreamingArtworkStore(
     memoryCache = object : LruCache<String, Bitmap>(cacheSizeKb) {
       override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
+    appContext.registerComponentCallbacks(
+      object : android.content.ComponentCallbacks2 {
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+        override fun onLowMemory() = trimMemory(evictAll = true)
+        override fun onTrimMemory(level: Int) {
+          when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ->
+              trimMemory(evictAll = true)
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+              level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ->
+              trimMemory(evictAll = false)
+          }
+        }
+      },
+    )
   }
 
   private fun memoryKey(url: String, maxDimension: Int) = "$url|$maxDimension"
@@ -68,9 +83,30 @@ class StreamingArtworkStore(
   private fun legacyDiskFileName(url: String, maxDimension: Int): String =
     hash("$url|$maxDimension") + ".$LEGACY_DISK_FILE_EXTENSION"
 
+  private val md5Local = object : ThreadLocal<MessageDigest>() {
+    override fun initialValue(): MessageDigest = MessageDigest.getInstance("MD5")
+  }
+  private val hexChars = "0123456789abcdef".toCharArray()
+
   private fun hash(value: String): String {
-    val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray())
-    return digest.joinToString("") { "%02x".format(it) }
+    val md = md5Local.get()!!
+    md.reset()
+    val digest = md.digest(value.toByteArray())
+    val chars = CharArray(digest.size * 2)
+    for (i in digest.indices) {
+      val v = digest[i].toInt() and 0xFF
+      chars[i * 2] = hexChars[v ushr 4]
+      chars[i * 2 + 1] = hexChars[v and 0x0F]
+    }
+    return String(chars)
+  }
+
+  fun trimMemory(evictAll: Boolean) {
+    if (evictAll) {
+      memoryCache.evictAll()
+    } else {
+      memoryCache.trimToSize(memoryCache.maxSize() / 2)
+    }
   }
 
   private fun diskFile(url: String) = File(diskDir, diskFileName(url))

@@ -86,7 +86,11 @@ fun SubtitleSettingsTypographyCard(modifier: Modifier = Modifier) {
         fonts.addAll(
           fileManager
             .listFiles(fontsDir)
-            .filter { fileManager.isFile(it) && fileManager.getName(it).lowercase().matches(".*\\.[ot]tf$".toRegex()) }
+            .filter {
+              if (!fileManager.isFile(it)) return@filter false
+              val lowerName = fileManager.getName(it).lowercase()
+              lowerName.endsWith(".ttf") || lowerName.endsWith(".otf")
+            }
             .mapNotNull {
               runCatching {
                 TTFFile.open(fileManager.getInputStream(it) ?: return@mapNotNull null).families.values.first()

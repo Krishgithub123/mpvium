@@ -2162,6 +2162,18 @@ fun ModernSeekbarTrack(
       },
     contentAlignment = Alignment.Center,
   ) {
+    val wavyPath = remember { Path() }
+    val sortedChapterFractions = remember(chaptersInSeekbar, chapters, duration) {
+      if (chaptersInSeekbar && duration > 0f && chapters.isNotEmpty()) {
+        chapters.mapNotNull { ch ->
+          val chFraction = (ch.start / duration).coerceIn(0f, 1f)
+          if (chFraction > 0.01f && chFraction < 0.99f) chFraction else null
+        }.sorted()
+      } else {
+        emptyList()
+      }
+    }
+
     Canvas(
       modifier = Modifier
         .fillMaxWidth()
@@ -2185,11 +2197,11 @@ fun ModernSeekbarTrack(
           return sign * heightFraction * lineAmplitude * coeff
         }
 
-        val path = Path()
+        wavyPath.reset()
         val waveStart = -phaseOffset - waveLength / 2f
         val waveEnd = w
 
-        path.moveTo(waveStart, centerY)
+        wavyPath.moveTo(waveStart, centerY)
         var currentX = waveStart
         var waveSign = 1f
         var currentAmp = computeAmplitude(currentX, waveSign)
@@ -2201,7 +2213,7 @@ fun ModernSeekbarTrack(
           val midX = currentX + dist / 2f
           val nextAmp = computeAmplitude(nextX, waveSign)
 
-          path.cubicTo(
+          wavyPath.cubicTo(
             midX,
             centerY + currentAmp,
             midX,
@@ -2215,41 +2227,37 @@ fun ModernSeekbarTrack(
         }
 
         val gapWidth = 2.dp.toPx()
-        val chapterGaps = if (chaptersInSeekbar && duration > 0f && chapters.isNotEmpty()) {
-          chapters.mapNotNull { ch ->
-            val chFraction = (ch.start / duration).coerceIn(0f, 1f)
-            if (chFraction > 0.01f && chFraction < 0.99f) {
-              val chX = chFraction * w
-              (chX - gapWidth / 2f) to (chX + gapWidth / 2f)
-            } else null
-          }
-        } else emptyList()
+        val gapHalf = gapWidth / 2f
 
         fun drawWavySegment(startX: Float, endX: Float, color: Color) {
           if (endX <= startX) return
-          val relevantGaps = chapterGaps
-            .filter { (gStart, gEnd) -> gEnd > startX && gStart < endX }
-            .sortedBy { it.first }
 
           val clipTop = lineAmplitude + strokeWidth + 4f
           var curPos = startX
-          for ((gStart, gEnd) in relevantGaps) {
-            val segEnd = gStart.coerceAtMost(endX)
-            if (segEnd > curPos) {
-              clipRect(
-                left = curPos,
-                top = centerY - clipTop,
-                right = segEnd,
-                bottom = centerY + clipTop,
-              ) {
-                drawPath(
-                  path = path,
-                  color = color,
-                  style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
+          if (sortedChapterFractions.isNotEmpty()) {
+            for (chFraction in sortedChapterFractions) {
+              val chX = chFraction * w
+              val gStart = chX - gapHalf
+              val gEnd = chX + gapHalf
+              if (gEnd <= curPos) continue
+              if (gStart >= endX) break
+              val segEnd = gStart.coerceAtMost(endX)
+              if (segEnd > curPos) {
+                clipRect(
+                  left = curPos,
+                  top = centerY - clipTop,
+                  right = segEnd,
+                  bottom = centerY + clipTop,
+                ) {
+                  drawPath(
+                    path = wavyPath,
+                    color = color,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                  )
+                }
               }
+              curPos = gEnd.coerceAtLeast(curPos)
             }
-            curPos = gEnd.coerceAtLeast(curPos)
           }
           if (curPos < endX) {
             clipRect(
@@ -2259,7 +2267,7 @@ fun ModernSeekbarTrack(
               bottom = centerY + clipTop,
             ) {
               drawPath(
-                path = path,
+                path = wavyPath,
                 color = color,
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
               )

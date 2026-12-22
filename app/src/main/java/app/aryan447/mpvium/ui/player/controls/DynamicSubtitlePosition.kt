@@ -186,7 +186,9 @@ internal fun DynamicSubtitlePositionEffect(
     baseSubPos = current
   }
 
-  val useMargins = MpvPlayer.mpv.getPropertyString("sub-use-margins") != "no"
+  val useMargins = remember(controlsShown) {
+    MpvPlayer.mpv.getPropertyString("sub-use-margins") != "no"
+  }
   val videoAspectRatio = remember(controlsShown, containerWidth, containerHeight, aspect) {
     readCurrentVideoAspect()
   }

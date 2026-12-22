@@ -104,6 +104,8 @@ object VideoScanUtils {
                 val widthColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
                 val heightColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
 
+                val folderDisplayName = File(folderPath).name
+
                 while (cursor.moveToNext()) {
                     val path = cursor.getString(dataColumn)
                     val file = File(path)
@@ -142,7 +144,7 @@ object VideoScanUtils {
                         dateAdded = dateAdded,
                         mimeType = mimeType,
                         bucketId = folderPath,
-                        bucketDisplayName = File(folderPath).name,
+                        bucketDisplayName = folderDisplayName,
                         width = width,
                         height = height,
                         fps = 0f,

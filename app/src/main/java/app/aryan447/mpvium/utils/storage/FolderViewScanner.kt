@@ -145,6 +145,14 @@ object FolderViewScanner {
                     )
                 }
 
+                val parentDirs = HashSet<String>(videosByFolder.size)
+                for (path in videosByFolder.keys) {
+                    val parent = File(path).parent
+                    if (parent != null) {
+                        parentDirs.add(parent)
+                    }
+                }
+
                 // Build folder data - only count immediate children videos
                 for ((folderPath, videos) in videosByFolder) {
                     var totalSize = 0L
@@ -160,11 +168,7 @@ object FolderViewScanner {
                     }
 
                     // Check if this folder has subfolders with videos
-                    val hasSubfolders = videosByFolder.keys.any { otherPath ->
-                        otherPath != folderPath &&
-                        otherPath.startsWith("$folderPath${File.separator}") &&
-                        File(otherPath).parent == folderPath
-                    }
+                    val hasSubfolders = folderPath in parentDirs
 
                     folders[folderPath] = FolderData(
                         path = folderPath,

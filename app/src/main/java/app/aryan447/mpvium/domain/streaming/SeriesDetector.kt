@@ -78,6 +78,32 @@ class SeriesDetector(
     private val PART_OR_EPISODE_TITLE_REGEX =
       Regex("""(?:cd|disc|disk|part|pt|episode|ep|e)?[\s._-]*\d{1,3}""", RegexOption.IGNORE_CASE)
 
+    private val FILE_EXT_REGEX = Regex("""\.(?:mkv|mp4|avi|mov|wmv|flv|webm|m4v|mpg|mpeg)$""", RegexOption.IGNORE_CASE)
+    private val TELEGRAM_LINK_REGEX = Regex("""(?:https?://)?\bt\.me/[A-Za-z0-9_/+]+""", RegexOption.IGNORE_CASE)
+    private val AT_HANDLE_REGEX = Regex("""@[A-Za-z0-9_]{2,}""")
+    private val ENCODED_BRACKET_REGEX = Regex("""%5B.*?%5D""", RegexOption.IGNORE_CASE)
+    private val SQUARE_BRACKET_REGEX = Regex("""\[.*?]""")
+    private val PAREN_BRACKET_REGEX = Regex("""\(.*?\)""")
+    private val LENTICULAR_BRACKET_REGEX = Regex("""【.*?】""")
+    private val FULLWIDTH_PAREN_REGEX = Regex("""（.*?）""")
+    private val CURLY_BRACKET_REGEX = Regex("""\{.*?\}""")
+    private val CRC32_REGEX = Regex("""\b[A-Fa-f0-9]{8}\b""")
+    private val RESOLUTION_REGEX = Regex("""\b\d{3,4}[pPiI]\b""")
+    private val K_RES_REGEX = Regex("""\b[48][kK]\b""")
+    private val SXX_EXX_REGEX = Regex("""[Ss]\d{1,2}[\s._-]*[Ee]\d{1,4}(?:(?:[\s._-]*[Ee]|\b[Xx]\b|-)\s*\d{1,4})*""")
+    private val NX_EX_REGEX = Regex("""\b\d{1,2}[xX]\d{1,4}\b""")
+    private val EP_MARKER_REGEX = Regex("""\b[Ee][Pp][\s._-]*\d{1,4}\b""")
+    private val EPISODE_WORD_REGEX = Regex("""\b[Ee]pisode[\s._-]*\d{1,4}\b""", RegexOption.IGNORE_CASE)
+    private val E_MARKER_REGEX = Regex("""(?:^|[\s._-])[Ee]\d{2,3}\b""")
+    private val DASH_EP_REGEX = Regex("""[\s_]+-\s*\d{1,4}(?:[vV]\d+)?(?:\s*-\s*\d{1,4})?(?:[\s_]*-(?:[\s_]*.+)?)?""")
+    private val TRAILING_EP_REGEX = Regex("""[\s_]+\d{1,4}(?:[vV]\d+)?(?:\s*-\s*\d{1,4})?\s*$""")
+    private val DELIMITER_REGEX = Regex("""[._]""")
+    private val JP_SEASON_PHRASE_REGEX = Regex("""\w+\s+no\s+[Ss]hou""", RegexOption.IGNORE_CASE)
+    private val NON_ALNUM_UNICODE_REGEX = Regex("""[^\p{L}\p{N}]""")
+    private val EXPLICIT_EPISODE_REGEX = Regex("""[Ss](\d{1,2})[\s._-]*[Ee]|\b(\d{1,2})[xX]\d{1,4}\b""")
+    private val BARE_EPISODE_NUM_REGEX = Regex("""\d{1,3}""")
+    private val DIGITS_ONLY_REGEX = Regex("""\d+""")
+
     /**
      * Normalizes a title or filename into a stable series identity key.
      * Collapses fansub tags ([SubsPlease], [1080p], CRC hashes, 【】, underscore separators)
@@ -86,47 +112,47 @@ class SeriesDetector(
     fun normalizeKey(title: String): String {
       var cleaned = title
       // Remove file extension if present
-      cleaned = cleaned.replace(Regex("""\.(?:mkv|mp4|avi|mov|wmv|flv|webm|m4v|mpg|mpeg)$""", RegexOption.IGNORE_CASE), "")
+      cleaned = cleaned.replace(FILE_EXT_REGEX, "")
 
       // Strip Telegram links and @channel handles
       cleaned = cleaned
-        .replace(Regex("""(?:https?://)?\bt\.me/[A-Za-z0-9_/+]+""", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("""@[A-Za-z0-9_]{2,}"""), " ")
+        .replace(TELEGRAM_LINK_REGEX, " ")
+        .replace(AT_HANDLE_REGEX, " ")
 
       // Strip brackets and their contents (%5B..%5D, [...], (...), 【...】, （...）, {...})
       cleaned = cleaned
-        .replace(Regex("""%5B.*?%5D""", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("""\[.*?]"""), " ")
-        .replace(Regex("""\(.*?\)"""), " ")
-        .replace(Regex("""【.*?】"""), " ")
-        .replace(Regex("""（.*?）"""), " ")
-        .replace(Regex("""\{.*?\}"""), " ")
+        .replace(ENCODED_BRACKET_REGEX, " ")
+        .replace(SQUARE_BRACKET_REGEX, " ")
+        .replace(PAREN_BRACKET_REGEX, " ")
+        .replace(LENTICULAR_BRACKET_REGEX, " ")
+        .replace(FULLWIDTH_PAREN_REGEX, " ")
+        .replace(CURLY_BRACKET_REGEX, " ")
 
       // Strip standalone CRC32 hashes (8-char hex)
-      cleaned = cleaned.replace(Regex("""\b[A-Fa-f0-9]{8}\b"""), " ")
+      cleaned = cleaned.replace(CRC32_REGEX, " ")
 
       // Strip standalone resolution numbers and quality tags
-      cleaned = cleaned.replace(Regex("""\b\d{3,4}[pPiI]\b"""), " ")
-      cleaned = cleaned.replace(Regex("""\b[48][kK]\b"""), " ")
+      cleaned = cleaned.replace(RESOLUTION_REGEX, " ")
+      cleaned = cleaned.replace(K_RES_REGEX, " ")
 
       // Strip episode markers if raw filename was passed: S01E02, 1x02, EP01, E01, - 01
-      cleaned = cleaned.replace(Regex("""[Ss]\d{1,2}[\s._-]*[Ee]\d{1,4}(?:(?:[\s._-]*[Ee]|\b[Xx]\b|-)\s*\d{1,4})*"""), " ")
-      cleaned = cleaned.replace(Regex("""\b\d{1,2}[xX]\d{1,4}\b"""), " ")
-      cleaned = cleaned.replace(Regex("""\b[Ee][Pp][\s._-]*\d{1,4}\b"""), " ")
-      cleaned = cleaned.replace(Regex("""\b[Ee]pisode[\s._-]*\d{1,4}\b""", RegexOption.IGNORE_CASE), " ")
-      cleaned = cleaned.replace(Regex("""(?:^|[\s._-])[Ee]\d{2,3}\b"""), " ")
-      cleaned = cleaned.replace(Regex("""[\s_]+-\s*\d{1,4}(?:[vV]\d+)?(?:\s*-\s*\d{1,4})?(?:[\s_]*-(?:[\s_]*.+)?)?"""), " ")
-      cleaned = cleaned.replace(Regex("""[\s_]+\d{1,4}(?:[vV]\d+)?(?:\s*-\s*\d{1,4})?\s*$"""), " ")
+      cleaned = cleaned.replace(SXX_EXX_REGEX, " ")
+      cleaned = cleaned.replace(NX_EX_REGEX, " ")
+      cleaned = cleaned.replace(EP_MARKER_REGEX, " ")
+      cleaned = cleaned.replace(EPISODE_WORD_REGEX, " ")
+      cleaned = cleaned.replace(E_MARKER_REGEX, " ")
+      cleaned = cleaned.replace(DASH_EP_REGEX, " ")
+      cleaned = cleaned.replace(TRAILING_EP_REGEX, " ")
 
       // Replace delimiters (dots, underscores) with space
-      cleaned = cleaned.replace(Regex("""[._]"""), " ")
+      cleaned = cleaned.replace(DELIMITER_REGEX, " ")
 
       // Remove Japanese season phrases if present
-      cleaned = cleaned.replace(Regex("""\w+\s+no\s+[Ss]hou""", RegexOption.IGNORE_CASE), " ")
+      cleaned = cleaned.replace(JP_SEASON_PHRASE_REGEX, " ")
 
       // Keep Unicode letters and digits
       return cleaned.lowercase(Locale.ROOT)
-        .replace(Regex("""[^\p{L}\p{N}]"""), "")
+        .replace(NON_ALNUM_UNICODE_REGEX, "")
         .trim()
     }
   }
@@ -223,11 +249,10 @@ class SeriesDetector(
     // same folder are mapped to that same season instead of creating duplicate
     // episode numbers in Season 1.
     val explicitSeasonByFolder = mutableMapOf<String, Int>()
-    val explicitEpisodeRegex = Regex("""[Ss](\d{1,2})[\s._-]*[Ee]|\b(\d{1,2})[xX]\d{1,4}\b""")
     for ((video, _) in scanItems) {
       val parentPath = try { File(video.path).parent ?: "" } catch (_: Exception) { "" }
       if (parentPath.isBlank()) continue
-      val match = explicitEpisodeRegex.find(video.displayName)
+      val match = EXPLICIT_EPISODE_REGEX.find(video.displayName)
       if (match != null) {
         val season = match.groupValues[1].ifBlank { match.groupValues[2] }.toIntOrNull()
         if (season != null && explicitSeasonByFolder[parentPath] == null) {
@@ -243,8 +268,8 @@ class SeriesDetector(
         val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
         val isWatched = (playbackState?.hasBeenWatched == true) || (progress >= watchedThreshold)
 
-        val parentPath = try { File(video.path).parent ?: "" } catch (_: Exception) { "" }
-        val parentFile = File(video.path).parentFile
+        val parentFile = try { File(video.path).parentFile } catch (_: Exception) { null }
+        val parentPath = parentFile?.path ?: ""
         val parentName = parentFile?.name ?: ""
         val grandParentName = parentFile?.parentFile?.name ?: ""
         val seasonMatch = SEASON_FOLDER_REGEX.find(parentName)
@@ -256,7 +281,7 @@ class SeriesDetector(
         }
 
         val folderExplicitSeason = explicitSeasonByFolder[parentPath]
-        val hasExplicitSeasonInFile = explicitEpisodeRegex.containsMatchIn(video.displayName)
+        val hasExplicitSeasonInFile = EXPLICIT_EPISODE_REGEX.containsMatchIn(video.displayName)
 
         // Check if video is TV series or movie
         var isTvSeries = parsed.type == "tv" || parsed.season != null || parsed.episode != null
@@ -289,7 +314,7 @@ class SeriesDetector(
         // is an episode, not a one-file movie. "CD1"/"Part 1" stay movies.
         // Three digits max: "1917.mkv"/"2012.mkv" are film titles, not episodes.
         if (!isTvSeries && parentSeasonNum == null &&
-          parsed.title.matches(Regex("""\d{1,3}""")) &&
+          parsed.title.matches(BARE_EPISODE_NUM_REGEX) &&
           (durationMs == 0L || durationMs < MAX_FALLBACK_EPISODE_DURATION_MS)
         ) {
           resolveFolderMedia(parentName)?.let { folder ->
@@ -484,17 +509,21 @@ class SeriesDetector(
       }.sortedByDescending { it.totalEpisodes }
 
       // Build custom series overlays (deterministic id: "custom:<id>")
-      val videoByPath = items.associate { it.first.path to it.first }
-      val videoByName = items
-        .groupBy { it.first.displayName }
-        .filterValues { it.size == 1 }
-        .mapValues { it.value.first().first }
+      val customSeriesBuiltList = if (customSeriesList.isEmpty()) {
+        emptyList()
+      } else {
+        val videoByPath = items.associate { it.first.path to it.first }
+        val videoByName = items
+          .groupBy { it.first.displayName }
+          .filterValues { it.size == 1 }
+          .mapValues { it.value.first().first }
+        val itemsBySeriesId = customSeriesItems.groupBy { it.seriesId }
 
-      val customSeriesBuiltList = customSeriesList.mapNotNull { customSeries ->
-        val seriesItems = customSeriesItems
-          .filter { it.seriesId == customSeries.id }
-          .sortedBy { it.position }
-        if (seriesItems.isEmpty()) return@mapNotNull null
+        customSeriesList.mapNotNull { customSeries ->
+          val seriesItems = itemsBySeriesId[customSeries.id]
+            ?.sortedBy { it.position }
+            ?: return@mapNotNull null
+          if (seriesItems.isEmpty()) return@mapNotNull null
 
         val customEpisodes = seriesItems.mapIndexed { idx, item ->
           val video = videoByPath[item.filePath]
@@ -605,6 +634,7 @@ class SeriesDetector(
             recentTimestampByPath[it.video.path] ?: recentTimestampByFileName[it.video.displayName] ?: 0L
           } ?: 0L,
         )
+        }
       }
 
       val allSeries = customSeriesBuiltList + detectedSeriesList
@@ -673,7 +703,7 @@ class SeriesDetector(
     val title = parsed.title.ifBlank { trimmed }
     val key = normalizeKey(title)
     if (key.isBlank() || key in GENERIC_FOLDER_NAMES) return null
-    if (title.matches(Regex("""\d+"""))) return null
+    if (title.matches(DIGITS_ONLY_REGEX)) return null
     return parsed.copy(title = title)
   }
 

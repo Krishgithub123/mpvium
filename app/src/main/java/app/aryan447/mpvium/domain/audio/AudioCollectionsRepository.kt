@@ -121,10 +121,14 @@ class AudioCollectionsRepository(
         return@withContext
       }
 
+      val playbackStateMap = try {
+        database?.videoDataDao()?.getAllPlaybackStates()?.associateBy { it.mediaTitle } ?: emptyMap()
+      } catch (e: Exception) {
+        Log.w(TAG, "Error fetching playback states for collections", e)
+        emptyMap()
+      }
       val getState: (String) -> PlaybackStateEntity? = { name ->
-        kotlinx.coroutines.runBlocking {
-          playbackStateRepository.getVideoDataByTitle(name)
-        }
+        playbackStateMap[name]
       }
 
       val books = AudioCollectionsDetector.detectAudiobooks(
@@ -138,16 +142,20 @@ class AudioCollectionsRepository(
         getStateForTrack = getState,
       )
 
-      val recentPlayedMap = try {
-        database?.recentlyPlayedDao()?.getAllRecentlyPlayed()?.associate { it.fileName to it.timestamp } ?: emptyMap()
+      val recentByName = mutableMapOf<String, Long>()
+      val recentByPath = mutableMapOf<String, Long>()
+      try {
+        database?.recentlyPlayedDao()?.getAllRecentlyPlayed()?.forEach { entry ->
+          if (entry.fileName.isNotBlank()) recentByName[entry.fileName] = entry.timestamp
+          if (entry.filePath.isNotBlank()) recentByPath[entry.filePath] = entry.timestamp
+        }
       } catch (e: Exception) {
         Log.w(TAG, "Error fetching recently played for collections", e)
-        emptyMap()
       }
 
       val getTimestamp: (LocalAudioTrack) -> Long = { track ->
-        recentPlayedMap[track.displayName]
-          ?: recentPlayedMap[track.path]
+        recentByName[track.displayName]
+          ?: recentByPath[track.path]
           ?: (track.dateModified * 1000L).takeIf { it > 0L }
           ?: (track.dateAdded * 1000L)
       }

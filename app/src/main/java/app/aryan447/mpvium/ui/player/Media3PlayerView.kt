@@ -491,21 +491,36 @@ class Media3PlayerView @JvmOverloads constructor(
     trackSelector = null
   }
 
+  private fun syncPositionSnapshot() {
+    val player = exoPlayer ?: return
+    if (isScrubbing) return
+    val posMs = player.currentPosition.coerceAtLeast(0L)
+    val durMs = player.duration
+    _precisePositionSeconds.value = posMs / 1000f
+    _positionSeconds.value = (posMs / 1000L).toInt()
+    if (durMs != C.TIME_UNSET && durMs > 0L) {
+      _preciseDurationSeconds.value = durMs / 1000f
+      _durationSeconds.value = (durMs / 1000L).toInt()
+    }
+  }
+
   private fun startPositionPolling() {
-    positionPollJob?.cancel()
+    val player = exoPlayer ?: return
+    if (!player.isPlaying || player.playbackState != Player.STATE_READY) {
+      positionPollJob?.cancel()
+      positionPollJob = null
+      syncPositionSnapshot()
+      return
+    }
+    if (positionPollJob?.isActive == true) return
     positionPollJob = scope.launch {
       while (isActive) {
-        val player = exoPlayer
-        if (player != null && !isScrubbing) {
-          val posMs = player.currentPosition.coerceAtLeast(0L)
-          val durMs = player.duration
-          _precisePositionSeconds.value = posMs / 1000f
-          _positionSeconds.value = (posMs / 1000L).toInt()
-          if (durMs != C.TIME_UNSET && durMs > 0L) {
-            _preciseDurationSeconds.value = durMs / 1000f
-            _durationSeconds.value = (durMs / 1000L).toInt()
-          }
+        val current = exoPlayer ?: break
+        if (!current.isPlaying || current.playbackState != Player.STATE_READY) {
+          syncPositionSnapshot()
+          break
         }
+        syncPositionSnapshot()
         delay(200L)
       }
     }
@@ -515,6 +530,13 @@ class Media3PlayerView @JvmOverloads constructor(
     override fun onIsPlayingChanged(isPlaying: Boolean) {
       val player = exoPlayer ?: return
       _paused.value = !player.playWhenReady
+      if (isPlaying) {
+        startPositionPolling()
+      } else {
+        positionPollJob?.cancel()
+        positionPollJob = null
+        syncPositionSnapshot()
+      }
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -537,12 +559,14 @@ class Media3PlayerView @JvmOverloads constructor(
       }
       if (playbackState == Player.STATE_READY) {
         ioRecoveryAttempts = 0
-        val durMs = exoPlayer?.duration ?: C.TIME_UNSET
-        if (durMs != C.TIME_UNSET && durMs > 0L) {
-          _preciseDurationSeconds.value = durMs / 1000f
-          _durationSeconds.value = (durMs / 1000L).toInt()
+        syncPositionSnapshot()
+        if (exoPlayer?.isPlaying == true) {
+          startPositionPolling()
         }
       } else if (playbackState == Player.STATE_ENDED) {
+        positionPollJob?.cancel()
+        positionPollJob = null
+        syncPositionSnapshot()
         onPlaybackEnded?.invoke()
       }
     }

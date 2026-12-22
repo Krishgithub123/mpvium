@@ -18,7 +18,7 @@ class NetworkRepository(
   private val dao: NetworkConnectionDao,
 ) {
   // Active network clients
-  private val activeClients = mutableMapOf<Long, NetworkClient>()
+  private val activeClients = java.util.concurrent.ConcurrentHashMap<Long, NetworkClient>()
 
   // Connection statuses
   private val _connectionStatuses = MutableStateFlow<Map<Long, ConnectionStatus>>(emptyMap())
@@ -194,15 +194,12 @@ class NetworkRepository(
     path: String,
   ): Result<List<NetworkFile>> =
     try {
-      // Always fetch the latest connection from database to ensure we have current credentials
-      val latestConnection = dao.getConnectionById(connection.id) ?: connection
-
       // Check if we have an active client
       val existingClient = activeClients[connection.id]
 
-      // If no client exists, or if connection details have changed, create a new one
+      // If no client exists, fetch latest credentials from DB and create a new one
       val client = if (existingClient == null) {
-        // Create new client with latest connection settings
+        val latestConnection = dao.getConnectionById(connection.id) ?: connection
         NetworkClientFactory.createClient(latestConnection).also { newClient ->
           newClient.connect().getOrThrow()
           activeClients[connection.id] = newClient

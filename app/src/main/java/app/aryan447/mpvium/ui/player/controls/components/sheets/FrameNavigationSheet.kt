@@ -125,11 +125,14 @@ fun FrameNavigationSheet(
     currentOnPause()
   }
 
-  // Continuously update frame info as video plays
-  LaunchedEffect(Unit) {
-    while (true) {
-      currentOnUpdateFrameInfo()
-      delay(100L)
+  // Update frame info on open, position change, and continuously only while playing
+  LaunchedEffect(isPaused, pos) {
+    currentOnUpdateFrameInfo()
+    if (!isPaused) {
+      while (true) {
+        delay(100L)
+        currentOnUpdateFrameInfo()
+      }
     }
   }
 

@@ -100,3 +100,4 @@
 - Fixed local `.m3u` playlist playback by parsing playlist entries, `#EXTINF` titles, and UTF-8 BOMs directly into the player queue instead of passing raw playlist files to the decoder.
 - Fixed Media3 seekbar scrubbing flashing a loading indicator on every drag frame and triggering transient Source errors.
 - Fixed stutter right after app launch and when switching between Home and Titles tabs by eliminating duplicate startup library scans, batching metadata updates, and preserving tab state.
+- Fixed the video metadata cache being wiped on startup for libraries with more than 999 videos, reduced memory and per-frame allocations during thumbnail loading, folder browsing, WebDAV seeking, and wavy seekbar playback, and stopped idle background polling when Media3 or Frame Navigation is paused.

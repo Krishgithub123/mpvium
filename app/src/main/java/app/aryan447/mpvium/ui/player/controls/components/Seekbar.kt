@@ -753,6 +753,19 @@ private fun SquigglySeekbar(
     label = "scrubThickness",
   )
 
+  val path = remember { Path() }
+  val cachePath = remember { Path() }
+  val sortedChapterFractions = remember(chaptersInSeekbar, chapters, duration) {
+    if (chaptersInSeekbar && duration > 0f && chapters.isNotEmpty()) {
+      chapters.mapNotNull { chapter ->
+        val chapterStart = chapter.start
+        if (chapterStart > 0f && chapterStart < duration) chapterStart / duration else null
+      }.sorted()
+    } else {
+      emptyList()
+    }
+  }
+
   Canvas(
     modifier =
       modifier
@@ -787,8 +800,8 @@ private fun SquigglySeekbar(
         sign * heightFraction * lineAmplitude
       }
 
-    // Build wavy path for played portion
-    val path = Path()
+    // Build wavy path for played portion (reusing Path instance)
+    path.reset()
     val waveStart = -phaseOffset - waveLength / 2f
     val waveEnd = if (transitionEnabled) totalWidth else waveProgressPx
 
@@ -822,15 +835,6 @@ private fun SquigglySeekbar(
     val clipTop = lineAmplitude + strokeWidth
 
     val chapterGapHalf = 1.dp.toPx()
-    val chapterGaps = if (chaptersInSeekbar && totalWidth > 0f && duration > 0f && chapters.isNotEmpty()) {
-      chapters.mapNotNull { chapter ->
-        val chapterStart = chapter.start
-        if (chapterStart > 0f && chapterStart < duration) {
-          val chapterPx = (chapterStart / duration) * totalWidth
-          (chapterPx - chapterGapHalf) to (chapterPx + chapterGapHalf)
-        } else null
-      }
-    } else emptyList()
 
     fun drawPathWithGaps(
       startX: Float,
@@ -838,28 +842,32 @@ private fun SquigglySeekbar(
       color: Color,
     ) {
       if (endX <= startX) return
-      val relevantGaps = chapterGaps
-        .filter { (gStart, gEnd) -> gEnd > startX && gStart < endX }
-        .sortedBy { it.first }
 
       var currentPos = startX
-      for ((gStart, gEnd) in relevantGaps) {
-        val segmentEnd = gStart.coerceAtMost(endX)
-        if (segmentEnd > currentPos) {
-          clipRect(
-            left = currentPos,
-            top = centerY - clipTop,
-            right = segmentEnd,
-            bottom = centerY + clipTop,
-          ) {
-            drawPath(
-              path = path,
-              color = color,
-              style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-            )
+      if (totalWidth > 0f && sortedChapterFractions.isNotEmpty()) {
+        for (fraction in sortedChapterFractions) {
+          val chapterPx = fraction * totalWidth
+          val gStart = chapterPx - chapterGapHalf
+          val gEnd = chapterPx + chapterGapHalf
+          if (gEnd <= currentPos) continue
+          if (gStart >= endX) break
+          val segmentEnd = gStart.coerceAtMost(endX)
+          if (segmentEnd > currentPos) {
+            clipRect(
+              left = currentPos,
+              top = centerY - clipTop,
+              right = segmentEnd,
+              bottom = centerY + clipTop,
+            ) {
+              drawPath(
+                path = path,
+                color = color,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+              )
+            }
           }
+          currentPos = gEnd.coerceAtLeast(currentPos)
         }
-        currentPos = gEnd.coerceAtLeast(currentPos)
       }
       if (currentPos < endX) {
         clipRect(
@@ -894,7 +902,7 @@ private fun SquigglySeekbar(
     // 2. Cache band (gated by leanSeekCache pref only)
     if (isLeanSeekCacheEnabled && cacheRanges.isNotEmpty() && duration > 0f) {
       val cacheAmplitude = lineAmplitude * 0.35f * heightFraction
-      val cachePath = Path()
+      cachePath.reset()
       cachePath.moveTo(waveStart, centerY)
       var cX = waveStart
       var cSign = 1f
@@ -926,28 +934,32 @@ private fun SquigglySeekbar(
         brush: Brush,
       ) {
         if (endX <= startX) return
-        val relevantGaps = chapterGaps
-          .filter { (gStart, gEnd) -> gEnd > startX && gStart < endX }
-          .sortedBy { it.first }
 
         var currentPos = startX
-        for ((gStart, gEnd) in relevantGaps) {
-          val segmentEnd = gStart.coerceAtMost(endX)
-          if (segmentEnd > currentPos) {
-            clipRect(
-              left = currentPos,
-              top = centerY - clipTop,
-              right = segmentEnd,
-              bottom = centerY + clipTop,
-            ) {
-              drawPath(
-                path = cachePath,
-                brush = brush,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-              )
+        if (totalWidth > 0f && sortedChapterFractions.isNotEmpty()) {
+          for (fraction in sortedChapterFractions) {
+            val chapterPx = fraction * totalWidth
+            val gStart = chapterPx - chapterGapHalf
+            val gEnd = chapterPx + chapterGapHalf
+            if (gEnd <= currentPos) continue
+            if (gStart >= endX) break
+            val segmentEnd = gStart.coerceAtMost(endX)
+            if (segmentEnd > currentPos) {
+              clipRect(
+                left = currentPos,
+                top = centerY - clipTop,
+                right = segmentEnd,
+                bottom = centerY + clipTop,
+              ) {
+                drawPath(
+                  path = cachePath,
+                  brush = brush,
+                  style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                )
+              }
             }
+            currentPos = gEnd.coerceAtLeast(currentPos)
           }
-          currentPos = gEnd.coerceAtLeast(currentPos)
         }
         if (currentPos < endX) {
           clipRect(

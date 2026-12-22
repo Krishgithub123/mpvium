@@ -258,9 +258,11 @@ fun ExplainSheet(
   }
 }
 
+private val EXPLAIN_WHITESPACE_REGEX = Regex("\\s+")
+
 private fun rememberWords(line: String): List<String> {
   if (line.isBlank()) return emptyList()
-  return line.split(Regex("\\s+"))
+  return line.split(EXPLAIN_WHITESPACE_REGEX)
     .map { it.trim { c -> !c.isLetterOrDigit() } }
     .filter { it.length >= 2 }
     .distinct()

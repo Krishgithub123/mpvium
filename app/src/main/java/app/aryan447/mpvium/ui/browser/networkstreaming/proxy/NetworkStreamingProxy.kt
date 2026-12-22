@@ -63,6 +63,7 @@ class NetworkStreamingProxy private constructor() : NanoHTTPD("127.0.0.1", 0) {
   // "rootStreamId\0remotePath" so repeated requests reuse the same URL.
   private val playlistChildren = ConcurrentHashMap<String, String>()
   private val nextPlaylistChildId = java.util.concurrent.atomic.AtomicLong()
+  private val okHttpClient by lazy { okhttp3.OkHttpClient() }
 
   data class StreamInfo(
     val connection: NetworkConnection,
@@ -731,19 +732,10 @@ class NetworkStreamingProxy private constructor() : NanoHTTPD("127.0.0.1", 0) {
 
       Log.d(TAG, "WebDAV stream request - Protocol: $protocol, URL: $url")
 
-      // Use OkHttp directly to add Range header support
-      val okHttpClient = okhttp3.OkHttpClient.Builder()
-        .addInterceptor { chain ->
-          val request = chain.request().newBuilder()
-            .addHeader("Range", "bytes=$offset-")
-            .build()
-          chain.proceed(request)
-        }
-        .build()
-
-      // Build the request
+      // Reuse shared OkHttpClient and attach Range header directly per request
       val requestBuilder = okhttp3.Request.Builder()
         .url(url)
+        .addHeader("Range", "bytes=$offset-")
         .get()
 
       // Add auth if needed

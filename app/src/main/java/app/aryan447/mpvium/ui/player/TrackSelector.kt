@@ -132,6 +132,9 @@ class TrackSelector(
            searchStr.contains("real person")
   }
 
+  private val syntaxRegex = Regex("\\[.*\\]")
+  private val crcRegex = Regex("\\[[0-9a-fA-F]{8}\\]")
+
   private fun detectAnimeContext(tracks: List<Track>): Boolean {
     val path = MpvPlayer.mpv.getPropertyString("path") ?: ""
     val title = MpvPlayer.mpv.getPropertyString("media-title") ?: ""
@@ -140,10 +143,7 @@ class TrackSelector(
     val signalFolder = isAnimeFolder(path)
     val signalLiveAction = isLiveAction(path, title)
 
-    val syntaxRegex = Regex("\\[.*\\]")
     val signalSyntax = syntaxRegex.containsMatchIn(title)
-
-    val crcRegex = Regex("\\[[0-9a-fA-F]{8}\\]")
     val signalCrc = crcRegex.containsMatchIn(filename) || crcRegex.containsMatchIn(title)
 
     val signalAudio = tracks.any { it.type == "audio" && (it.lang == "jpn" || it.lang == "ja") }

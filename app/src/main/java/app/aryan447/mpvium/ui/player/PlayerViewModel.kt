@@ -1640,20 +1640,23 @@ class PlayerViewModel(
     }
   }
 
+  private val assOverrideRegex = Regex("\\{[^}]*\\}")
+  private val whitespaceRegex = Regex("\\s+")
+
   /**
    * Strip ASS override blocks ({...}) and common control codes so the
    * Explain sheet works with plain readable text.
    */
   private fun cleanSubtitleText(raw: String): String =
-    raw.replace(Regex("\\{[^}]*\\}"), " ")
+    raw.replace(assOverrideRegex, " ")
       .replace("\\N", " ")
       .replace("\\n", " ")
       .replace("\\h", " ")
-      .replace(Regex("\\s+"), " ")
+      .replace(whitespaceRegex, " ")
       .trim()
 
   /**
-   * Auxiliary 250ms poller for Smart Skip, Shader Peek and the Explain
+   * Auxiliary 1s poller for Smart Skip, Shader Peek and the Explain
    * line. Declared here — after every state property above — because
    * coroutines launched on Dispatchers.Main.immediate run their first
    * tick synchronously: touching not-yet-initialized properties from an
@@ -1710,13 +1713,15 @@ class PlayerViewModel(
 
         // Track the latest subtitle line for Explain (keeps the last
         // non-blank line so the sheet stays useful between lines).
-        runCatching {
-          val rawSub = MpvPlayer.mpv.getPropertyString("sub-text")
-          if (!rawSub.isNullOrBlank() && rawSub != lastRawSub) {
-            lastRawSub = rawSub
-            val cleaned = cleanSubtitleText(rawSub)
-            if (cleaned.isNotBlank() && cleaned != _subtitleLine.value) {
-              _subtitleLine.value = cleaned
+        if (!_isMedia3Active.value && MpvPlayer.isReady) {
+          runCatching {
+            val rawSub = MpvPlayer.mpv.getPropertyString("sub-text")
+            if (!rawSub.isNullOrBlank() && rawSub != lastRawSub) {
+              lastRawSub = rawSub
+              val cleaned = cleanSubtitleText(rawSub)
+              if (cleaned.isNotBlank() && cleaned != _subtitleLine.value) {
+                _subtitleLine.value = cleaned
+              }
             }
           }
         }
@@ -3890,10 +3895,10 @@ class PlayerViewModel(
 
   fun updateCachePolling(isControlsVisible: Boolean) {
     val enabled = advancedPreferences.leanSeekCache.get()
-    if (!enabled || !isControlsVisible) {
+    if (!enabled || !isControlsVisible || _isMedia3Active.value) {
       cachePollJob?.cancel()
       cachePollJob = null
-      if (!enabled) {
+      if (!enabled || _isMedia3Active.value) {
         _cacheRanges.value = persistentListOf()
         _forwardCacheDuration.value = 0f
       }
@@ -3904,7 +3909,9 @@ class PlayerViewModel(
 
     cachePollJob = viewModelScope.launch(Dispatchers.Default) {
       while (isActive) {
-        pollDemuxerCache()
+        if (!_isMedia3Active.value && MpvPlayer.isReady) {
+          pollDemuxerCache()
+        }
         delay(600) // ~1.67 Hz (<= 2 Hz requirement)
       }
     }

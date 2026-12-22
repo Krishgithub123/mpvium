@@ -99,14 +99,22 @@ class VideoMetadataCacheRepository(
 
       val results = mutableMapOf<String, MediaInfoOps.VideoMetadata>()
 
-      // Batch lookup from cache
+      // Batch lookup from cache (chunked to stay below SQLite's 999 bind-parameter limit)
       val paths = files.map { it.first.absolutePath }
-      val cachedEntries = dao.getMetadataBatch(paths)
+      val cachedEntries = paths.chunked(900).flatMap { chunk -> dao.getMetadataBatch(chunk) }
       val cachedMap = cachedEntries.associateBy { it.path }
 
       // Separate cached and uncached files
       val cachedFiles = mutableListOf<Triple<String, File, VideoMetadataEntity>>()
-      val uncachedFiles = mutableListOf<Triple<File, Uri, String>>()
+      data class UncachedFile(
+        val file: File,
+        val uri: Uri,
+        val displayName: String,
+        val path: String,
+        val size: Long,
+        val dateModified: Long,
+      )
+      val uncachedFiles = mutableListOf<UncachedFile>()
 
       for ((file, uri, displayName) in files) {
         val path = file.absolutePath
@@ -119,7 +127,7 @@ class VideoMetadataCacheRepository(
           cachedFiles.add(Triple(path, file, cached))
         } else {
           // Cache miss or stale entry
-          uncachedFiles.add(Triple(file, uri, displayName))
+          uncachedFiles.add(UncachedFile(file, uri, displayName, path, size, dateModified))
         }
       }
 
@@ -145,20 +153,16 @@ class VideoMetadataCacheRepository(
         uncachedFiles.chunked(PARALLEL_PROCESSING_LIMIT).forEach { batch ->
           coroutineScope {
             val batchResults =
-              batch.map { (file, uri, displayName) ->
+              batch.map { entry ->
                 async {
-                  val path = file.absolutePath
-                  val size = file.length()
-                  val dateModified = file.lastModified() / 1000
-
-                  val result = MediaInfoOps.extractBasicMetadata(context, uri, displayName)
+                  val result = MediaInfoOps.extractBasicMetadata(context, entry.uri, entry.displayName)
                   result.onSuccess { metadata ->
                     synchronized(extractedMetadata) {
                       extractedMetadata.add(
                         VideoMetadataEntity(
-                          path = path,
-                          size = size,
-                          dateModified = dateModified,
+                          path = entry.path,
+                          size = entry.size,
+                          dateModified = entry.dateModified,
                           duration = metadata.durationMs,
                           width = metadata.width,
                           height = metadata.height,
@@ -169,11 +173,10 @@ class VideoMetadataCacheRepository(
                         ),
                       )
                     }
-                    path to metadata
                   }.onFailure { error ->
-                    Log.w(TAG, "Failed to extract metadata for $displayName: ${error.message}")
+                    Log.w(TAG, "Failed to extract metadata for ${entry.displayName}: ${error.message}")
                   }
-                  result.getOrNull()?.let { path to it }
+                  result.getOrNull()?.let { entry.path to it }
                 }
               }.awaitAll().filterNotNull()
 
@@ -272,23 +275,21 @@ class VideoMetadataCacheRepository(
 
       Log.d(TAG, "Validating ${cachedPaths.size} cached entries...")
 
-      val existingPaths = cachedPaths.filter { path ->
+      val stalePaths = cachedPaths.filterNot { path ->
         File(path).exists()
       }
 
-      val staleCount = cachedPaths.size - existingPaths.size
-      if (staleCount > 0) {
-        // Delete entries for non-existent files
-        if (existingPaths.isNotEmpty()) {
-          // SQLite has a limit on IN clause size, so chunk if needed
-          existingPaths.chunked(999).forEach { chunk ->
-            dao.deleteStaleEntries(chunk)
-          }
-        } else {
+      if (stalePaths.isNotEmpty()) {
+        if (stalePaths.size == cachedPaths.size) {
           // All cached files are gone, clear everything
           dao.clearAll()
+        } else {
+          // Chunk IN clause to stay below SQLite's 999 bind-parameter limit
+          stalePaths.chunked(900).forEach { chunk ->
+            dao.deleteByPaths(chunk)
+          }
         }
-        Log.d(TAG, "Removed $staleCount stale cache entries (deleted/moved/renamed videos)")
+        Log.d(TAG, "Removed ${stalePaths.size} stale cache entries (deleted/moved/renamed videos)")
       } else {
         Log.d(TAG, "No stale entries found")
       }
@@ -311,7 +312,9 @@ class VideoMetadataCacheRepository(
   suspend fun invalidateVideos(paths: List<String>) {
     withContext(Dispatchers.IO) {
       if (paths.isEmpty()) return@withContext
-      dao.deleteByPaths(paths)
+      paths.chunked(900).forEach { chunk ->
+        dao.deleteByPaths(chunk)
+      }
       Log.d(TAG, "Invalidated cache for ${paths.size} videos")
     }
   }
@@ -353,12 +356,14 @@ class VideoMetadataCacheRepository(
       clearOldCache()
 
       val duration = System.currentTimeMillis() - startTime
-      val stats = getCacheStats()
-      Log.d(
-        TAG,
-        "Cache maintenance completed in ${duration}ms. " +
-          "Entries: ${stats.totalEntries}, Size: ${formatSize(stats.totalSizeBytes)}",
-      )
+      if (app.aryan447.mpvium.BuildConfig.DEBUG) {
+        val stats = getCacheStats()
+        Log.d(
+          TAG,
+          "Cache maintenance completed in ${duration}ms. " +
+            "Entries: ${stats.totalEntries}, Size: ${formatSize(stats.totalSizeBytes)}",
+        )
+      }
     }
   }
 

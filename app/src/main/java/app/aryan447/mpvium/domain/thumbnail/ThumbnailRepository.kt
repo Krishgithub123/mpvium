@@ -36,6 +36,8 @@ class ThumbnailRepository(
   private val diskJpegQuality = 90
   // Bound for the on-disk thumbnail cache; oldest files evict first.
   private val maxDiskCacheBytes = 200L * 1024L * 1024L
+  private val trimEveryWrites = 20
+  private val writesSinceTrim = java.util.concurrent.atomic.AtomicInteger(0)
   private val memoryCache: LruCache<String, Bitmap>
   private val diskDir: File = File(context.filesDir, "thumbnails").apply { mkdirs() }
   private val ongoingOperations = ConcurrentHashMap<String, Deferred<Bitmap?>>()
@@ -68,6 +70,21 @@ class ThumbnailRepository(
           value: Bitmap,
         ): Int = value.byteCount / 1024
       }
+    (context.applicationContext ?: context).registerComponentCallbacks(
+      object : android.content.ComponentCallbacks2 {
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+        override fun onLowMemory() = trimMemory(evictAll = true)
+        override fun onTrimMemory(level: Int) {
+          when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ->
+              trimMemory(evictAll = true)
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+              level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ->
+              trimMemory(evictAll = false)
+          }
+        }
+      },
+    )
   }
 
   suspend fun getThumbnail(
@@ -95,7 +112,7 @@ class ThumbnailRepository(
       val deferred =
         async {
           try {
-            loadFromDisk(video)?.let { thumbnail ->
+            loadFromDisk(video, widthPx, heightPx)?.let { thumbnail ->
               memoryCache.put(key, thumbnail)
               _thumbnailReadyKeys.tryEmit(key)
               return@async thumbnail
@@ -139,7 +156,7 @@ class ThumbnailRepository(
 
       val key = thumbnailKey(video, widthPx, heightPx)
       synchronized(memoryCache) { memoryCache.get(key) }?.let { return@withContext it }
-      loadFromDisk(video)?.let { thumbnail ->
+      loadFromDisk(video, widthPx, heightPx)?.let { thumbnail ->
         synchronized(memoryCache) { memoryCache.put(key, thumbnail) }
         return@withContext thumbnail
       }
@@ -159,11 +176,24 @@ class ThumbnailRepository(
     return synchronized(memoryCache) { memoryCache.get(key) }
   }
 
+  fun trimMemory(evictAll: Boolean) {
+    synchronized(memoryCache) {
+      if (evictAll) {
+        memoryCache.evictAll()
+        pathToMemoryKeys.clear()
+      } else {
+        memoryCache.trimToSize(memoryCache.maxSize() / 2)
+      }
+    }
+  }
+
   fun clearThumbnailCache() {
     folderJobs.values.forEach { it.cancel() }
     folderJobs.clear()
     folderStates.clear()
     ongoingOperations.clear()
+    pathToMemoryKeys.clear()
+    writesSinceTrim.set(0)
 
     synchronized(memoryCache) {
       memoryCache.evictAll()
@@ -281,10 +311,19 @@ class ThumbnailRepository(
       } else {
         retriever.setDataSource(path)
       }
-      retriever.getFrameAtTime(
-        positionSeconds * 1_000_000L,
-        android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-      )
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+        retriever.getScaledFrameAtTime(
+          positionSeconds * 1_000_000L,
+          android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+          diskCacheDimension,
+          diskCacheDimension,
+        )
+      } else {
+        retriever.getFrameAtTime(
+          positionSeconds * 1_000_000L,
+          android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+        )
+      }
     } catch (_: Throwable) {
       null
     } finally {
@@ -306,7 +345,7 @@ class ThumbnailRepository(
         scaled.compress(Bitmap.CompressFormat.JPEG, diskJpegQuality, out)
         out.flush()
       }
-      trimDiskCache()
+      trimDiskCacheIfNeeded()
     }
     evictMemoryKeysForPath(path)
   }
@@ -319,15 +358,34 @@ class ThumbnailRepository(
     keys.forEach { _thumbnailReadyKeys.tryEmit(it) }
   }
 
-  private fun loadFromDisk(video: Video): Bitmap? {
+  private fun decodeSampledBitmap(file: File, reqWidth: Int, reqHeight: Int): Bitmap? {
+    val path = file.absolutePath
+    val maxReq = maxOf(reqWidth, reqHeight)
+    val options = BitmapFactory.Options().apply {
+      inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    if (maxReq > 0 && maxReq < diskCacheDimension) {
+      options.inJustDecodeBounds = true
+      BitmapFactory.decodeFile(path, options)
+      var sampleSize = 1
+      val maxActual = maxOf(options.outWidth, options.outHeight)
+      if (maxActual > 0) {
+        while (maxActual / (sampleSize * 2) >= maxReq) {
+          sampleSize *= 2
+        }
+      }
+      options.inJustDecodeBounds = false
+      options.inSampleSize = sampleSize
+    }
+    return BitmapFactory.decodeFile(path, options)
+  }
+
+  private fun loadFromDisk(video: Video, widthPx: Int, heightPx: Int): Bitmap? {
     if (video.path.isNotBlank()) {
       val snapFile = resumeSnapshotFile(video.path)
       if (snapFile.exists()) {
         runCatching {
-          val options = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-          }
-          BitmapFactory.decodeFile(snapFile.absolutePath, options)?.also {
+          decodeSampledBitmap(snapFile, widthPx, heightPx)?.also {
             snapFile.setLastModified(System.currentTimeMillis())
             return it
           }
@@ -337,11 +395,7 @@ class ThumbnailRepository(
     val diskFile = File(diskDir, keyToFileName(diskKey(video)))
     if (!diskFile.exists()) return null
     return runCatching {
-      val options =
-        BitmapFactory.Options().apply {
-          inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-      BitmapFactory.decodeFile(diskFile.absolutePath, options)?.also {
+      decodeSampledBitmap(diskFile, widthPx, heightPx)?.also {
         diskFile.setLastModified(System.currentTimeMillis())
       }
     }.getOrNull()
@@ -354,8 +408,14 @@ class ThumbnailRepository(
         bitmap.compress(Bitmap.CompressFormat.JPEG, diskJpegQuality, out)
         out.flush()
       }
-      trimDiskCache()
+      trimDiskCacheIfNeeded()
     }
+  }
+
+  private fun trimDiskCacheIfNeeded() {
+    if (writesSinceTrim.incrementAndGet() < trimEveryWrites) return
+    writesSinceTrim.set(0)
+    trimDiskCache()
   }
 
   private fun trimDiskCache() {
@@ -377,7 +437,11 @@ class ThumbnailRepository(
     if (rotation == 0) return bitmap
     val matrix = android.graphics.Matrix()
     matrix.postRotate(rotation.toFloat())
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    if (rotated !== bitmap) {
+      bitmap.recycle()
+    }
+    return rotated
   }
 
   private suspend fun generateWithMediaStore(
