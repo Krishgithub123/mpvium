@@ -71,10 +71,12 @@ class SubtitleSites(
 ) {
   private companion object {
     const val TAG = "SubtitleSites"
-    const val CALL_TIMEOUT_SECONDS = 8L
+    const val CALL_TIMEOUT_SECONDS = 5L
+    const val CONNECT_TIMEOUT_SECONDS = 3L
   }
 
   private val client = baseClient.newBuilder()
+    .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     .build()
 
@@ -94,6 +96,7 @@ class SubtitleSites(
     episode: Int?,
     year: String?,
     enabled: Set<String>,
+    onProviderResults: (suspend (List<WyzieSubtitle>) -> Unit)? = null,
   ): List<WyzieSubtitle> = coroutineScope {
     val active = providers.filter { provider ->
       enabled.isEmpty() || enabled.contains(SubtitleSiteSources.ALL_KEY) || enabled.contains(provider.id)
@@ -102,9 +105,13 @@ class SubtitleSites(
     active
       .map { provider ->
         async {
-          runCatching { provider.search(query, imdbId, season, episode, year) }
+          val found = runCatching { provider.search(query, imdbId, season, episode, year) }
             .onFailure { Log.w(TAG, "${provider.name} search failed: ${it.message}") }
             .getOrDefault(emptyList())
+          if (found.isNotEmpty() && onProviderResults != null) {
+            onProviderResults(found)
+          }
+          found
         }
       }
       .awaitAll()
