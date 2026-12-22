@@ -2309,6 +2309,7 @@ class PlayerViewModel(
     position: Int,
     isScrubbing: Boolean = false,
     exact: Boolean = false,
+    forceKeyframe: Boolean = false,
   ) {
     cancelClarifyRewind(restoreSubtitles = false)
     if (isScrubbing) {
@@ -2322,7 +2323,7 @@ class PlayerViewModel(
       recordOrClearSeekUndo(preJump, position)
       _lastManualSeekUptimeMs.value = android.os.SystemClock.uptimeMillis()
     }
-    seekToInternal(position, isScrubbing = isScrubbing, exact = exact)
+    seekToInternal(position, isScrubbing = isScrubbing, exact = exact, forceKeyframe = forceKeyframe)
   }
 
   private var trailingScrubSeekJob: Job? = null
@@ -2331,6 +2332,7 @@ class PlayerViewModel(
     position: Int,
     isScrubbing: Boolean = false,
     exact: Boolean = false,
+    forceKeyframe: Boolean = false,
   ) {
     registerSeekTarget(position.toFloat())
     trailingScrubSeekJob?.cancel()
@@ -2345,7 +2347,14 @@ class PlayerViewModel(
           delay(remaining)
           if (sequence != seekSequence.get()) return@launch
           lastScrubSeekUptimeMs = android.os.SystemClock.uptimeMillis()
-          dispatchAbsoluteSeek(position, isScrubbing = true, sequence = sequence, cachedDuration = cachedDuration, forceExact = exact)
+          dispatchAbsoluteSeek(
+            position,
+            isScrubbing = true,
+            sequence = sequence,
+            cachedDuration = cachedDuration,
+            forceExact = exact,
+            forceKeyframe = forceKeyframe,
+          )
         }
         return
       }
@@ -2355,25 +2364,27 @@ class PlayerViewModel(
     val cachedDuration = duration
     viewModelScope.launch(seekDispatcher) {
       if (sequence != seekSequence.get()) return@launch
-      dispatchAbsoluteSeek(position, isScrubbing, sequence, cachedDuration, forceExact = exact)
+      dispatchAbsoluteSeek(position, isScrubbing, sequence, cachedDuration, forceExact = exact, forceKeyframe = forceKeyframe)
     }
   }
 
   fun seekToAndResume(
     position: Int,
     exact: Boolean = false,
+    forceKeyframe: Boolean = false,
   ) {
     cancelClarifyRewind(restoreSubtitles = false)
     val preJump = scrubStartPosition ?: pos ?: position
     scrubStartPosition = null
     recordOrClearSeekUndo(preJump, position)
     _lastManualSeekUptimeMs.value = android.os.SystemClock.uptimeMillis()
-    seekToAndResumeInternal(position, exact = exact)
+    seekToAndResumeInternal(position, exact = exact, forceKeyframe = forceKeyframe)
   }
 
   private fun seekToAndResumeInternal(
     position: Int,
     exact: Boolean = false,
+    forceKeyframe: Boolean = false,
   ) {
     trailingScrubSeekJob?.cancel()
     trailingScrubSeekJob = null
@@ -2388,6 +2399,7 @@ class PlayerViewModel(
         sequence = sequence,
         cachedDuration = cachedDuration,
         forceExact = exact,
+        forceKeyframe = forceKeyframe,
       )
       if (!applied || sequence != seekSequence.get()) return@launch
       withContext(Dispatchers.Main) {
@@ -2630,6 +2642,7 @@ class PlayerViewModel(
     sequence: Int,
     cachedDuration: Int?,
     forceExact: Boolean = false,
+    forceKeyframe: Boolean = false,
   ): Boolean {
     if (_isMedia3Active.value) {
       val maxDuration = cachedDuration ?: _durationState.value ?: 0
@@ -2637,7 +2650,7 @@ class PlayerViewModel(
       if (sequence != seekSequence.get()) return false
       _precisePosition.value = clamped.toFloat()
       _posState.value = clamped
-      val exact = forceExact || playerPreferences.usePreciseSeeking.get() || (maxDuration in 1 until 120)
+      val exact = !forceKeyframe && (forceExact || playerPreferences.usePreciseSeeking.get() || (maxDuration in 1 until 120))
       viewModelScope.launch(Dispatchers.Main) {
         val media3 = Media3PlayerHolder.current ?: return@launch
         media3.setScrubbing(isScrubbing)
@@ -2667,11 +2680,12 @@ class PlayerViewModel(
 
     val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || maxDuration < 120
 
-    // 1. Scrubbing (holding finger down): keyframes for smooth continuous scrubbing
-    // 2. Gesture swipe release (forceExact): ALWAYS exact so 5:37 lands on 5:37
-    // 3. Seekbar tap: keyframe by default (or exact if precise seeking is enabled in settings)
+    // 1. Scrubbing / swipe-to-seek (forceKeyframe): keyframes for instant response
+    //    even when Precise seeking is enabled (overrides global hr-seek in libmpv).
+    // 2. Explicit exact requests (resume/undo/clarify): ALWAYS exact.
+    // 3. Seekbar tap: keyframe by default (or exact if precise seeking is enabled in settings).
     val seekMode = when {
-      isScrubbing -> "absolute+keyframes"
+      isScrubbing || forceKeyframe -> "absolute+keyframes"
       forceExact -> "absolute+exact"
       shouldUsePreciseSeeking -> "absolute+exact"
       else -> "absolute+keyframes"

@@ -467,9 +467,9 @@ fun GestureHandler(
     delay(280L)
     val target = trackpadLastClampedPos.roundToInt()
     if (!trackpadWasPaused) {
-      viewModel.seekToAndResume(target, exact = false)
+      viewModel.seekToAndResume(target, exact = false, forceKeyframe = true)
     } else {
-      viewModel.seekTo(target, isScrubbing = false, exact = false)
+      viewModel.seekTo(target, isScrubbing = false, exact = false, forceKeyframe = true)
     }
     trackpadSeekActive = false
     trackpadSeekDeltaSeconds = 0f
@@ -1928,6 +1928,9 @@ fun GestureHandler(
               // Multi-finger detected, cancel horizontal seek
               if (hasStartedSeeking) {
                 hasStartedSeeking = false
+                if (!wasPlayerAlreadyPaused) {
+                  viewModel.unpause()
+                }
                 // Clean up seeking state without showing controls
                 viewModel.playerUpdate.update { PlayerUpdates.None }
                 viewModel.hideSeekBar()
@@ -1936,16 +1939,15 @@ fun GestureHandler(
             }
           } while (event.changes.any { it.pressed })
 
-          // Apply the final seek when gesture ends (keyframe seek by default
-          // for instant response on MediaTek decoders; exact when Precise
-          // seeking is enabled or the clip is under 2 minutes), ordered
-          // seek-then-resume so playback resumes cleanly at the target.
+          // Apply the final seek when gesture ends. Always use keyframe seeking
+          // for swipe-to-seek so it stays instant (including on MediaTek decoders)
+          // even when Precise seeking is enabled for seekbar taps and exact jumps.
           if (hasStartedSeeking) {
             val target = lastClampedPosition.roundToInt()
             if (!wasPlayerAlreadyPaused) {
-              viewModel.seekToAndResume(target, exact = false)
+              viewModel.seekToAndResume(target, exact = false, forceKeyframe = true)
             } else {
-              viewModel.seekTo(target, isScrubbing = false, exact = false)
+              viewModel.seekTo(target, isScrubbing = false, exact = false, forceKeyframe = true)
             }
             viewModel.playerUpdate.update { PlayerUpdates.None }
             viewModel.hideSeekBar()
