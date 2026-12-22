@@ -192,7 +192,8 @@ fun PlayerControls(
   val playerLayout by appearancePreferences.playerLayout.collectAsState()
   val isModern = playerLayout == PlayerLayout.MODERN
   val isZen = playerLayout == PlayerLayout.ZEN
-  val isOverlayLayout = isModern || isZen
+  val isLumen = playerLayout == PlayerLayout.LUMEN
+  val isOverlayLayout = isModern || isZen || isLumen
   val showButtonsBackground by appearancePreferences.playerButtonsBackground.collectAsState()
   val uiBackgroundStyle by appearancePreferences.playerUiBackgroundStyle.collectAsState()
   val showUiBackground = uiBackgroundStyle != app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.NONE
@@ -359,7 +360,7 @@ fun PlayerControls(
         playerTimeToDisappear == ControlsHideDelay.NEVER -> 0
         playerTimeToDisappear == ControlsHideDelay.DEFAULT -> when {
           isTv -> ControlsHideDelay.Defaults.TV
-          isModern -> ControlsHideDelay.Defaults.MODERN
+          isModern || isLumen -> ControlsHideDelay.Defaults.MODERN
           else -> ControlsHideDelay.Defaults.CLASSIC
         }
         else -> playerTimeToDisappear
@@ -946,6 +947,7 @@ fun PlayerControls(
           containerHeightPx,
           areControlsLocked,
           isModern,
+          isLumen,
           isPortrait,
           tabletBottomOffset,
           modernSeekbarOccupiedPx,
@@ -956,7 +958,7 @@ fun PlayerControls(
           val h = containerHeightPx.toFloat()
           if (h <= 0f || areControlsLocked) {
             0f
-          } else if (isModern) {
+          } else if (isModern || isLumen) {
             h - modernSeekbarOccupiedPx
           } else if (isPortrait) {
             var sTopY = h
@@ -1001,7 +1003,47 @@ fun PlayerControls(
           )
         }
 
-        if (isOverlayLayout) {
+        if (isLumen) {
+          LumenPlayerControls(
+            viewModel = viewModel,
+            onBackPress = onBackPress,
+            onOpenSheet = onOpenSheet,
+            onOpenPanel = onOpenPanel,
+            activity = activity,
+            controlsShown = controlsShown,
+            areControlsLocked = areControlsLocked,
+            isSeeking = isSeeking,
+            onSeekingChanged = { isSeeking = it },
+            resetControlsTimestamp = { resetControlsTimestamp = System.currentTimeMillis() },
+            paused = paused == true,
+            position = seekbarPosition,
+            duration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f,
+            chapters = chapters,
+            currentChapter = currentChapter,
+            cacheRanges = cacheRanges.toImmutableList(),
+            invertDuration = invertDuration,
+            showEndTime = showEndTime,
+            onToggleInvertDuration = cycleDurationTimerMode,
+            mediaTitle = lookupRaw,
+            tmdbEpisodeTitle = tmdbEpisodeTitle,
+            titleLogoUrl = if (showPlayerTitleLogo) playerTitleLogoUrl else null,
+            showEpisodeHeader = showEpisodeHeader,
+            titleMode = titleMode,
+            amoledMode = amoledMode,
+            showUiBackground = showUiBackground,
+            showSystemStatusBar = showSystemStatusBar,
+            showSystemNavigationBar = showSystemNavigationBar,
+            tabletBottomOffset = tabletBottomOffset,
+            isSpeedNonOne = isSpeedNonOne,
+            playbackSpeed = playbackSpeed ?: 1f,
+            aspect = aspect,
+            playPauseFocusRequester = playPauseFocusRequester,
+            customButtons = customButtons,
+            reduceMotion = reduceMotion,
+            onSeekbarOccupiedHeightChanged = { modernSeekbarOccupiedPx = it },
+            modifier = Modifier.fillMaxSize(),
+          )
+        } else if (isOverlayLayout) {
           val modernActionControlsState by appearancePreferences.modernActionControls.collectAsState()
           val modernActionButtons = remember(modernActionControlsState) {
             appearancePreferences.parseButtons(modernActionControlsState, mutableSetOf())
@@ -1455,7 +1497,7 @@ fun PlayerControls(
             Modifier
               .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
               .then(
-                if (showSystemStatusBar && (isPortrait || isModern)) {
+                if (showSystemStatusBar && (isPortrait || isModern || isLumen)) {
                   Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 } else {
                   Modifier
@@ -1464,7 +1506,7 @@ fun PlayerControls(
               .constrainAs(seekUndoPill) {
                 if (isPortrait) {
                   top.linkTo(parent.top, 96.dp)
-                } else if (isModern) {
+                } else if (isModern || isLumen) {
                   top.linkTo(parent.top, if (showSystemStatusBar) 76.dp else 68.dp)
                 } else {
                   top.linkTo(parent.top, 64.dp)
@@ -1493,7 +1535,7 @@ fun PlayerControls(
             Modifier
               .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
               .then(
-                if (showSystemStatusBar && (isPortrait || isModern)) {
+                if (showSystemStatusBar && (isPortrait || isModern || isLumen)) {
                   Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 } else {
                   Modifier
@@ -1502,7 +1544,7 @@ fun PlayerControls(
               .constrainAs(resumeContextPill) {
                 if (isPortrait) {
                   top.linkTo(parent.top, 96.dp)
-                } else if (isModern) {
+                } else if (isModern || isLumen) {
                   top.linkTo(parent.top, if (showSystemStatusBar) 76.dp else 68.dp)
                 } else {
                   top.linkTo(parent.top, 64.dp)
@@ -1531,7 +1573,7 @@ fun PlayerControls(
             Modifier
               .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
               .then(
-                if (showSystemStatusBar && (isPortrait || isModern)) {
+                if (showSystemStatusBar && (isPortrait || isModern || isLumen)) {
                   Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 } else {
                   Modifier
@@ -1540,7 +1582,7 @@ fun PlayerControls(
               .constrainAs(clarifyRewindPill) {
                 if (isPortrait) {
                   top.linkTo(parent.top, 96.dp)
-                } else if (isModern) {
+                } else if (isModern || isLumen) {
                   top.linkTo(parent.top, if (showSystemStatusBar) 76.dp else 68.dp)
                 } else {
                   top.linkTo(parent.top, 64.dp)
@@ -1569,7 +1611,7 @@ fun PlayerControls(
             Modifier
               .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
               .then(
-                if (showSystemStatusBar && (isPortrait || isModern)) {
+                if (showSystemStatusBar && (isPortrait || isModern || isLumen)) {
                   Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 } else {
                   Modifier
@@ -1578,7 +1620,7 @@ fun PlayerControls(
               .constrainAs(audioDisconnectPill) {
                 if (isPortrait) {
                   top.linkTo(parent.top, 96.dp)
-                } else if (isModern) {
+                } else if (isModern || isLumen) {
                   top.linkTo(parent.top, if (showSystemStatusBar) 76.dp else 68.dp)
                 } else {
                   top.linkTo(parent.top, 64.dp)
@@ -1608,7 +1650,7 @@ fun PlayerControls(
             Modifier
               .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
               .then(
-                if (showSystemStatusBar && (isPortrait || isModern)) {
+                if (showSystemStatusBar && (isPortrait || isModern || isLumen)) {
                   Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 } else {
                   Modifier
@@ -1617,7 +1659,7 @@ fun PlayerControls(
               .constrainAs(subtitleDelayNudgePill) {
                 if (isPortrait) {
                   top.linkTo(parent.top, 96.dp)
-                } else if (isModern) {
+                } else if (isModern || isLumen) {
                   top.linkTo(parent.top, if (showSystemStatusBar) 76.dp else 68.dp)
                 } else {
                   top.linkTo(parent.top, 64.dp)

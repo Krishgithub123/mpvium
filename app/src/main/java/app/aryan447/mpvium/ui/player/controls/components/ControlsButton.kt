@@ -71,7 +71,7 @@ fun ControlsButton(
   val playerButtonsBackground by appearancePreferences?.playerButtonsBackground?.collectAsState()
     ?: remember { androidx.compose.runtime.mutableStateOf(false) }
   val playerLayout = LocalPlayerLayout.current
-  val isModern = playerLayout == PlayerLayout.MODERN || playerLayout == PlayerLayout.ZEN
+  val isModern = playerLayout == PlayerLayout.MODERN || playerLayout == PlayerLayout.ZEN || playerLayout == PlayerLayout.LUMEN
   val uiBgStyle = LocalPlayerUiBackgroundStyle.current
   val effectiveHideBackground = hideBackground ?: (!playerButtonsBackground || isModern || uiBgStyle == PlayerUiBackgroundStyle.NONE)
   val useProgressiveBlur = !effectiveHideBackground && !isModern && uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
@@ -175,7 +175,7 @@ fun ControlsGroup(
 ) {
   val spacing = MaterialTheme.spacing
   val playerLayout = LocalPlayerLayout.current
-  val isModern = playerLayout == PlayerLayout.MODERN || playerLayout == PlayerLayout.ZEN
+  val isModern = playerLayout == PlayerLayout.MODERN || playerLayout == PlayerLayout.ZEN || playerLayout == PlayerLayout.LUMEN
 
   Row(
     modifier = modifier,

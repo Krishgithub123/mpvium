@@ -193,6 +193,7 @@ object PlayerControlsPreferencesScreen : Screen {
             val layoutLabels = mapOf(
               PlayerLayout.MODERN to stringResource(R.string.pref_player_layout_modern),
               PlayerLayout.ZEN to stringResource(R.string.pref_player_layout_zen),
+              PlayerLayout.LUMEN to stringResource(R.string.pref_player_layout_lumen),
               PlayerLayout.CLASSIC to stringResource(R.string.pref_player_layout_classic),
             )
             PreferenceCard(
@@ -220,16 +221,19 @@ object PlayerControlsPreferencesScreen : Screen {
           // Landscape Controls Section
           val isModernLayout = playerLayout == PlayerLayout.MODERN
           val isZenLayout = playerLayout == PlayerLayout.ZEN
+          val isLumenLayout = playerLayout == PlayerLayout.LUMEN
           item {
             PreferenceSectionHeader(
               title = when {
                 isModernLayout -> "Landscape Controls (Modern)"
                 isZenLayout -> "Landscape Controls (Zen)"
+                isLumenLayout -> "Lumen Layout"
                 else -> "Landscape Controls"
               },
               count = when {
                 isModernLayout -> 2
                 isZenLayout -> 2
+                isLumenLayout -> 1
                 else -> 3
               },
             )
@@ -243,7 +247,24 @@ object PlayerControlsPreferencesScreen : Screen {
                 isCard = true,
               ),
             ) {
-              if (isModernLayout || isZenLayout) {
+              if (isLumenLayout) {
+                Column(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text(
+                    text = "Minimalist Material 3 floating dock",
+                    style = MaterialTheme.typography.titleMedium,
+                  )
+                  Text(
+                    text = "Lumen uses a fixed, balanced dock with a smooth timeline slider, morphing play/pause button, subtitles, audio, speed, aspect ratio, and more. Custom script buttons and appearance styles still apply.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              } else if (isModernLayout || isZenLayout) {
                 if (isModernLayout) {
                   PreferenceCategoryWithEditButton(
                     title = "Top Left Shortcuts",

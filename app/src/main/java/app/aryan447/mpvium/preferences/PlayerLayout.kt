@@ -12,6 +12,11 @@ enum class PlayerLayout {
   // (transport, seekbar + timers, and action shortcuts).
   ZEN,
 
+  // Minimalist Material 3 Expressive floating dock layout: clean top bar with Back/Title/Lock/PiP,
+  // unobstructed center frame, and a tonal rounded bottom dock combining a smooth Material 3 Slider,
+  // inline tabular timers, morphing Play/Pause squircle-to-circle button, and balanced actions.
+  LUMEN,
+
   // The original glass-pill player: theme-tinted chrome with visible borders.
   // Historically stored as GLASS_PILL.
   CLASSIC;
@@ -20,6 +25,7 @@ enum class PlayerLayout {
     fun fromString(name: String): PlayerLayout = when (name.trim().uppercase()) {
       "MODERN", "MINIMAL", "CINEMA" -> MODERN
       "ZEN" -> ZEN
+      "LUMEN" -> LUMEN
       "CLASSIC", "GLASS_PILL" -> CLASSIC
       else -> MODERN
     }

@@ -2513,7 +2513,7 @@ fun ModernSeekbarTrack(
 }
 
 @Composable
-private fun PlayerTitleTextOrLogo(
+internal fun PlayerTitleTextOrLogo(
   title: String,
   logoUrl: String?,
   textStyle: TextStyle,
