@@ -138,6 +138,7 @@ import androidx.compose.ui.unit.sp
 import app.aryan447.mpvium.preferences.AppearancePreferences
 import app.aryan447.mpvium.preferences.CustomScriptButton
 import app.aryan447.mpvium.preferences.PlayerButton
+import app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle
 import app.aryan447.mpvium.preferences.SeekbarStyle
 import app.aryan447.mpvium.preferences.preference.collectAsState
 import app.aryan447.mpvium.ui.player.Panels
@@ -148,6 +149,7 @@ import app.aryan447.mpvium.ui.player.SeekCacheResolver
 import app.aryan447.mpvium.ui.player.Sheets
 import app.aryan447.mpvium.ui.player.VideoAspect
 import app.aryan447.mpvium.ui.player.controls.components.CustomButtonsRow
+import app.aryan447.mpvium.ui.player.controls.components.PlayerControlBackdropSurface
 import app.aryan447.mpvium.ui.player.controls.components.SeekUndoPill
 import app.aryan447.mpvium.ui.player.controls.components.transportShadow
 import app.aryan447.mpvium.utils.media.EpisodeTitleFormatter
@@ -193,7 +195,8 @@ fun ModernPlayerControls(
   onSeekingChanged: (Boolean) -> Unit,
   resetControlsTimestamp: () -> Unit,
   paused: Boolean,
-  position: Float,
+  /** Read only inside the seekbar so position ticks don't recompose the whole layout. */
+  position: () -> Float,
   duration: Float,
   isSwipeSeeking: Boolean,
   chapters: ImmutableList<Segment>,
@@ -215,6 +218,7 @@ fun ModernPlayerControls(
   topLeftButtons: List<PlayerButton> = emptyList(),
   amoledMode: Boolean = false,
   showButtonsBackground: Boolean = false,
+  showUiBackground: Boolean = true,
   showSystemStatusBar: Boolean = false,
   showSystemNavigationBar: Boolean = false,
   tabletBottomOffset: Dp = 0.dp,
@@ -253,14 +257,18 @@ fun ModernPlayerControls(
   val startSafeInset = maxOf(navBarLeft, if (isPortrait) 16.dp else 24.dp)
   val endSafeInset = maxOf(navBarRight, if (isPortrait) 16.dp else 24.dp)
 
-  // Glass swaps the solid pills for clear panes; the rim light replaces the border.
   val isGlass = LocalGlass.current
   val surfaceColor = when {
+    !showUiBackground -> Color.Transparent
     isGlass -> playerGlassTint(amoled = amoledMode)
     amoledMode -> Color(0xCC0A0B0E)
     else -> Color(0x9916181D)
   }
-  val borderStroke = BorderStroke(1.dp, if (isGlass) Color.Transparent else Color.White.copy(alpha = 0.16f))
+  val borderStroke = when {
+    !showUiBackground -> null
+    isGlass -> BorderStroke(1.dp, Color.Transparent)
+    else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+  }
   val accidentalSeekUndo by viewModel.accidentalSeekUndo.collectAsState()
   val nextEpisodePrompt by viewModel.nextEpisodePrompt.collectAsState()
   val nextEpisodeRemaining by viewModel.nextEpisodeRemaining.collectAsState()
@@ -308,13 +316,13 @@ fun ModernPlayerControls(
           } else {
             listOf(PlayerButton.BACK_ARROW, PlayerButton.PICTURE_IN_PICTURE)
           }
-          Surface(
+          PlayerControlBackdropSurface(
             modifier = Modifier
               .height(42.dp)
               .playerGlass(RoundedCornerShape(21.dp), enabled = isGlass, tint = surfaceColor),
             shape = RoundedCornerShape(21.dp),
-            color = if (LocalGlass.current) Color.Transparent else surfaceColor,
-            border = borderStroke,
+            surfaceColor = if (isGlass) Color.Transparent else surfaceColor,
+            borderStroke = borderStroke,
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -490,7 +498,7 @@ fun ModernPlayerControls(
         },
         surfaceColor = surfaceColor,
         borderStroke = borderStroke,
-        showBackground = showButtonsBackground,
+        showBackground = showButtonsBackground && showUiBackground,
         playPauseFocusRequester = playPauseFocusRequester,
       )
     }
@@ -725,8 +733,9 @@ fun ModernPlayerControls(
         androidx.compose.foundation.layout.Box(
           modifier = Modifier.onSizeChanged { seekbarSectionHeightPx = it.height },
         ) {
+          WithLivePosition(position) { livePosition ->
           ModernSeekbarSection(
-          position = position,
+          position = livePosition,
           duration = duration,
           chapters = chapters,
           cacheRanges = cacheRanges,
@@ -752,6 +761,7 @@ fun ModernPlayerControls(
             playbackSpeed = playbackSpeed,
             onToggleInvertDuration = onToggleInvertDuration,
           )
+          }
         }
       }
     }
@@ -871,7 +881,7 @@ fun ModernTopRightControls(
   viewModel: PlayerViewModel,
   resetControlsTimestamp: () -> Unit,
   surfaceColor: Color,
-  borderStroke: BorderStroke,
+  borderStroke: BorderStroke?,
   modifier: Modifier = Modifier,
 ) {
   val haptic = LocalHapticFeedback.current
@@ -988,7 +998,7 @@ fun ModernTopRightControls(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     // 1. Volume (Always Left)
-    Surface(
+    PlayerControlBackdropSurface(
       modifier = Modifier
         .width(volumeWidth)
         .height(42.dp)
@@ -1012,8 +1022,8 @@ fun ModernTopRightControls(
           }
         ),
       shape = RoundedCornerShape(21.dp),
-      color = if (LocalGlass.current) Color.Transparent else surfaceColor,
-      border = borderStroke,
+      surfaceColor = surfaceColor,
+      borderStroke = borderStroke,
     ) {
       Crossfade(
         targetState = isVolumeExpanded,
@@ -1186,7 +1196,7 @@ fun ModernTopRightControls(
     }
 
     // 2. Brightness (Always Right)
-    Surface(
+    PlayerControlBackdropSurface(
       modifier = Modifier
         .width(brightnessWidth)
         .height(42.dp)
@@ -1210,8 +1220,8 @@ fun ModernTopRightControls(
           }
         ),
       shape = RoundedCornerShape(21.dp),
-      color = if (LocalGlass.current) Color.Transparent else surfaceColor,
-      border = borderStroke,
+      surfaceColor = surfaceColor,
+      borderStroke = borderStroke,
     ) {
       Crossfade(
         targetState = isBrightnessExpanded,
@@ -1365,7 +1375,7 @@ fun ModernVolumePill(
   viewModel: PlayerViewModel,
   resetControlsTimestamp: () -> Unit,
   surfaceColor: Color,
-  borderStroke: BorderStroke,
+  borderStroke: BorderStroke?,
   modifier: Modifier = Modifier,
 ) = ModernTopRightControls(
   viewModel = viewModel,
@@ -1386,13 +1396,15 @@ fun ModernCenterTransportControls(
   onRewind: () -> Unit,
   onForward: () -> Unit,
   surfaceColor: Color,
-  borderStroke: BorderStroke,
+  borderStroke: BorderStroke?,
   showBackground: Boolean = false,
   playPauseFocusRequester: FocusRequester? = null,
   modifier: Modifier = Modifier,
 ) {
   val haptic = LocalHapticFeedback.current
   val primary = MaterialTheme.colorScheme.primary
+  val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val useProgressiveBlur = uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
 
   val rewindInteraction = remember { MutableInteractionSource() }
   val isRewindFocused by rewindInteraction.collectIsFocusedAsState()
@@ -1444,20 +1456,26 @@ fun ModernCenterTransportControls(
         .then(
           if (isRewindFocused) {
             Modifier.border(BorderStroke(2.5.dp, primary), CircleShape)
-          } else if (showBackground) {
-            if (LocalGlass.current) {
-              Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
-            } else {
-              Modifier.border(borderStroke, CircleShape)
-            }
-          } else {
+          } else if (showBackground && LocalGlass.current) {
+            Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
+          } else if (showBackground && borderStroke != null) {
+            Modifier.border(borderStroke, CircleShape)
+          } else if (!useProgressiveBlur) {
             Modifier.background(brush = transportShadow, shape = CircleShape)
+          } else {
+            Modifier
           }
         ),
       shape = CircleShape,
-      color = if (isRewindFocused) primary.copy(alpha = 0.25f) else if (showBackground && !LocalGlass.current) surfaceColor else Color.Transparent,
+      color = if (isRewindFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !LocalGlass.current) surfaceColor else Color.Transparent,
     ) {
-      Box(contentAlignment = Alignment.Center) {
+      PlayerControlBackdropSurface(
+        shape = CircleShape,
+        surfaceColor = surfaceColor,
+        borderStroke = null,
+        style = if (useProgressiveBlur) PlayerUiBackgroundStyle.PROGRESSIVE_BLUR else PlayerUiBackgroundStyle.NONE,
+        modifier = Modifier.fillMaxSize(),
+      ) {
         Icon(
           imageVector = Icons.Outlined.Replay10,
           contentDescription = "Rewind 10 seconds",
@@ -1489,20 +1507,26 @@ fun ModernCenterTransportControls(
         .then(
           if (isPlayPauseFocused) {
             Modifier.border(BorderStroke(2.5.dp, primary), CircleShape)
-          } else if (showBackground) {
-            if (LocalGlass.current) {
-              Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
-            } else {
-              Modifier.border(borderStroke, CircleShape)
-            }
-          } else {
+          } else if (showBackground && LocalGlass.current) {
+            Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
+          } else if (showBackground && borderStroke != null) {
+            Modifier.border(borderStroke, CircleShape)
+          } else if (!useProgressiveBlur) {
             Modifier.background(brush = transportShadow, shape = CircleShape)
+          } else {
+            Modifier
           }
         ),
       shape = CircleShape,
-      color = if (isPlayPauseFocused) primary.copy(alpha = 0.25f) else if (showBackground && !LocalGlass.current) surfaceColor else Color.Transparent,
+      color = if (isPlayPauseFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !LocalGlass.current) surfaceColor else Color.Transparent,
     ) {
-      Box(contentAlignment = Alignment.Center) {
+      PlayerControlBackdropSurface(
+        shape = CircleShape,
+        surfaceColor = surfaceColor,
+        borderStroke = null,
+        style = if (useProgressiveBlur) PlayerUiBackgroundStyle.PROGRESSIVE_BLUR else PlayerUiBackgroundStyle.NONE,
+        modifier = Modifier.fillMaxSize(),
+      ) {
         Icon(
           imageVector = if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
           contentDescription = if (paused) "Play" else "Pause",
@@ -1533,20 +1557,26 @@ fun ModernCenterTransportControls(
         .then(
           if (isForwardFocused) {
             Modifier.border(BorderStroke(2.5.dp, primary), CircleShape)
-          } else if (showBackground) {
-            if (LocalGlass.current) {
-              Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
-            } else {
-              Modifier.border(borderStroke, CircleShape)
-            }
-          } else {
+          } else if (showBackground && LocalGlass.current) {
+            Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
+          } else if (showBackground && borderStroke != null) {
+            Modifier.border(borderStroke, CircleShape)
+          } else if (!useProgressiveBlur) {
             Modifier.background(brush = transportShadow, shape = CircleShape)
+          } else {
+            Modifier
           }
         ),
       shape = CircleShape,
-      color = if (isForwardFocused) primary.copy(alpha = 0.25f) else if (showBackground && !LocalGlass.current) surfaceColor else Color.Transparent,
+      color = if (isForwardFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !LocalGlass.current) surfaceColor else Color.Transparent,
     ) {
-      Box(contentAlignment = Alignment.Center) {
+      PlayerControlBackdropSurface(
+        shape = CircleShape,
+        surfaceColor = surfaceColor,
+        borderStroke = null,
+        style = if (useProgressiveBlur) PlayerUiBackgroundStyle.PROGRESSIVE_BLUR else PlayerUiBackgroundStyle.NONE,
+        modifier = Modifier.fillMaxSize(),
+      ) {
         Icon(
           imageVector = Icons.Outlined.Forward10,
           contentDescription = "Forward 10 seconds",
@@ -1576,6 +1606,8 @@ fun ModernActionIconButton(
   val interaction = remember { MutableInteractionSource() }
   val isFocused by interaction.collectIsFocusedAsState()
   val primary = MaterialTheme.colorScheme.primary
+  val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val useProgressiveBlur = uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
   val scale by animateFloatAsState(
     targetValue = if (isFocused) 1.18f else 1f,
     animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -1658,7 +1690,7 @@ fun ModernBottomActionsPill(
   chapters: List<Segment> = emptyList(),
   currentChapter: Int? = null,
   surfaceColor: Color,
-  borderStroke: BorderStroke,
+  borderStroke: BorderStroke?,
   resetControlsTimestamp: () -> Unit = {},
   isSpeedNonOne: Boolean = false,
   playbackSpeed: Float = 1f,
@@ -1666,6 +1698,7 @@ fun ModernBottomActionsPill(
   aspect: VideoAspect = VideoAspect.Fit,
   decoder: app.aryan447.mpvium.ui.player.Decoder = app.aryan447.mpvium.ui.player.Decoder.SW,
   customButtons: List<CustomScriptButton> = emptyList(),
+  pillHeight: Dp = 42.dp,
   modifier: Modifier = Modifier,
 ) {
   val haptic = LocalHapticFeedback.current
@@ -1685,13 +1718,13 @@ fun ModernBottomActionsPill(
   val videoTracks = viewModel?.videoTracks?.collectAsState()?.value ?: emptyList()
   val showMedia3QualityButton = isMedia3Active && videoTracks.size > 1 && PlayerButton.STREAM_QUALITY !in displayButtons
 
-  Surface(
+  PlayerControlBackdropSurface(
     modifier = modifier
-      .height(42.dp)
-      .playerGlass(RoundedCornerShape(21.dp), enabled = LocalGlass.current, tint = surfaceColor),
-    shape = RoundedCornerShape(21.dp),
-    color = if (LocalGlass.current) Color.Transparent else surfaceColor,
-    border = borderStroke,
+      .height(pillHeight)
+      .playerGlass(RoundedCornerShape(pillHeight / 2), enabled = LocalGlass.current, tint = surfaceColor),
+    shape = RoundedCornerShape(pillHeight / 2),
+    surfaceColor = if (LocalGlass.current) Color.Transparent else surfaceColor,
+    borderStroke = borderStroke,
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1955,12 +1988,15 @@ fun ModernSeekbarTrack(
   onSeekTo: (Float, Boolean) -> Unit,
   onSeekingChanged: (Boolean) -> Unit,
   onDragPositionChange: (Float) -> Unit = {},
+  seekbarStyleOverride: SeekbarStyle? = null,
+  playedColorOverride: Color? = null,
   onScrubMultiplierChange: (Float) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val appearancePreferences = koinInject<AppearancePreferences>()
   val chaptersInSeekbar by appearancePreferences.chaptersInSeekbar.collectAsState()
-  val seekbarStyle by appearancePreferences.modernSeekbarStyle.collectAsState()
+  val prefSeekbarStyle by appearancePreferences.modernSeekbarStyle.collectAsState()
+  val seekbarStyle = seekbarStyleOverride ?: prefSeekbarStyle
 
   var isDragging by remember { mutableStateOf(false) }
   var dragPosition by remember { mutableFloatStateOf(position) }
@@ -2054,7 +2090,7 @@ fun ModernSeekbarTrack(
     }
   }
 
-  val themePrimary = MaterialTheme.colorScheme.primary
+  val themePrimary = playedColorOverride ?: MaterialTheme.colorScheme.primary
   val seekbarInteraction = remember { MutableInteractionSource() }
   val isSeekbarFocused by seekbarInteraction.collectIsFocusedAsState()
 

@@ -939,6 +939,8 @@ class PlayerViewModel(
     const val RESUME_CONTEXT_REWIND_DURATION_MS = 2000L
     const val CLARIFY_REWIND_SECONDS = 8
     const val CLARIFY_REWIND_MAX_DURATION_MS = 10_000L
+    val ASS_OVERRIDE_REGEX = Regex("\\{[^}]*\\}")
+    val WHITESPACE_REGEX = Regex("\\s+")
 
     /**
      * Minimum gap between intermediate scrub (finger-down) seeks. Drags emit
