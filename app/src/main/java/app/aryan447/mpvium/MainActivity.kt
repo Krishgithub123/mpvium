@@ -191,6 +191,7 @@ class MainActivity : AppCompatActivity() {
               ) {
                 Navigator()
               }
+            }
           }
         }
       }
