@@ -78,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -447,14 +448,16 @@ class PlayerActivity :
       }
     }
 
-    // Persist playback position immediately whenever playback is paused
-    // (including from the notification panel / MediaSession during background playback)
+    // Persist playback position shortly after playback pauses (cancelled if user
+    // immediately resumes, so quick Pause->Play toggles avoid main-thread JNI
+    // snapshots and DB writes). Lifecycle pause/stop/destroy still save immediately.
     lifecycleScope.launch {
       var wasPlaying = false
-      viewModel.pausedFlow.collect { isPaused ->
+      viewModel.pausedFlow.collectLatest { isPaused ->
         if (isPaused == false) {
           wasPlaying = true
         } else if (isPaused == true && wasPlaying) {
+          delay(300L)
           wasPlaying = false
           if (isReady && !isFinishing && !player.isExiting && fileName.isNotBlank()) {
             saveVideoPlaybackState(fileName)

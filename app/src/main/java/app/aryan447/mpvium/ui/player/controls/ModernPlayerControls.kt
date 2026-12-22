@@ -1500,7 +1500,6 @@ fun ModernCenterTransportControls(
           interactionSource = playPauseInteraction,
           indication = ripple(bounded = true, radius = 34.dp),
           onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onPlayPause()
           },
         )

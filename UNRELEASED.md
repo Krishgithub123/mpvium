@@ -17,7 +17,6 @@
 - Added Instant Resume Frame Snapshots so library thumbnails for in-progress local videos reflect the exact scene where you paused or exited.
 - Added Fine-Scrubbing Gear Shift on the seekbar: sliding your finger upward while scrubbing shifts to 0.5× and 0.25× precision with a Fine Scrubbing indicator.
 - Added drag-away seekbar scrub cancellation: sliding your finger downward away from the seekbar snaps back to where you started.
-- Added an 80ms audio micro-fade on Play and Pause for click-free transitions on headphones and speakers.
 - Added a morphing aspect-ratio preview pill when cycling Fit, Crop, Stretch, or custom aspect ratios.
 - Added elastic rubber-band overscroll and boundary haptic feedback when swiping brightness or volume past 0% or 100%.
 - Added a focusable TV "Now Playing" Resume Pill at the top of the Android TV library Home screen to jump back into your most recently paused video.
@@ -128,6 +127,7 @@
 - Fixed Media3 seekbar scrubbing flashing a loading indicator on every drag frame and triggering transient Source errors.
 - Fixed stutter right after app launch and when switching between Home and Titles tabs by eliminating duplicate startup library scans, batching metadata updates, and preserving tab state.
 - Fixed the video metadata cache being wiped on startup for libraries with more than 999 videos, reduced memory and per-frame allocations during thumbnail loading, folder browsing, WebDAV seeking, and wavy seekbar playback, and stopped idle background polling when Media3 or Frame Navigation is paused.
+- Fixed stutter, brief audio mute, and skipping when pausing and resuming videos by removing the 80ms volume-ramping micro-fade, serializing Play/Pause toggles with immediate icon feedback, and debouncing pause checkpoint saves so quick toggles avoid main-thread stalls.
 ## Added
 
 - Extensions system in Library with built-in movie/series catalog discovery, Stremio add-on support, direct HTTP/HTTPS stream playback, and Save to Library (Titles & Speed Binge).
