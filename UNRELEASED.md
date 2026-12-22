@@ -78,6 +78,7 @@
 
 ### Changed
 
+- Removed button backgrounds and borders around the **Lumen** layout's top-bar buttons (Back, Lock, PiP), skip buttons (Replay 10s, Forward 10s), and speed label for a cleaner bare-icon look while keeping the floating dock and morphing Play/Pause button.
 - Player episode headers now prefer official episode titles fetched from TMDB, keeping the locally parsed filename title as a fallback.
 - Replaced the bottom navigation tab labels switch with a three-way **Tab labels** setting (Always, Selected tab, Never; defaulting to **Selected tab**) plus a **Compact navigation bar** toggle (on by default) that hugs the tabs when labels are hidden or selected-only.
 - Home featured hero banners now auto-advance every 5 seconds and prioritize movies and series with backdrop/poster artwork.

@@ -249,7 +249,7 @@ fun LumenPlayerControls(
     isSchemeDark -> colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
     else -> Color(0xD916181F)
   }
-  val topButtonFill = when {
+  val chipSurfaceFill = when {
     !showUiBackground -> Color.Transparent
     amoledMode -> Color(0xC20D0F14)
     isSchemeDark -> colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
@@ -264,8 +264,8 @@ fun LumenPlayerControls(
   val onDockMuted = Color.White.copy(alpha = 0.72f)
   val primaryAccent = colorScheme.primary
   val onPrimaryAccent = colorScheme.onPrimary
-  val activePillFill = primaryAccent.copy(alpha = 0.22f)
-  val subtleButtonFill = Color.White.copy(alpha = 0.10f)
+  val activePillFill = Color.Transparent
+  val subtleButtonFill = Color.Transparent
 
   val cleanTitle = remember(mediaTitle, tmdbEpisodeTitle, showEpisodeHeader) {
     if (mediaTitle.isNotBlank()) EpisodeTitleFormatter.resolve(mediaTitle, tmdbEpisodeTitle) else null
@@ -316,11 +316,11 @@ fun LumenPlayerControls(
           LumenIconCircle(
             icon = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = stringResource(R.string.back),
-            fillColor = topButtonFill,
-            borderStroke = dockBorder,
+            fillColor = Color.Transparent,
+            borderStroke = null,
             contentColor = onDock,
-            glass = useGlass,
-            uiBgStyle = uiBgStyle,
+            glass = false,
+            uiBgStyle = PlayerUiBackgroundStyle.NONE,
             onClick = {
               haptic.performHapticFeedback(HapticFeedbackType.LongPress)
               resetControlsTimestamp()
@@ -421,11 +421,11 @@ fun LumenPlayerControls(
             LumenIconCircle(
               icon = Icons.Filled.LockOpen,
               contentDescription = "Lock controls",
-              fillColor = topButtonFill,
-              borderStroke = dockBorder,
+              fillColor = Color.Transparent,
+              borderStroke = null,
               contentColor = onDock,
-              glass = useGlass,
-              uiBgStyle = uiBgStyle,
+              glass = false,
+              uiBgStyle = PlayerUiBackgroundStyle.NONE,
               onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.lockControls()
@@ -435,11 +435,11 @@ fun LumenPlayerControls(
               LumenIconCircle(
                 icon = Icons.Filled.PictureInPictureAlt,
                 contentDescription = "Picture in Picture",
-                fillColor = topButtonFill,
-                borderStroke = dockBorder,
+                fillColor = Color.Transparent,
+                borderStroke = null,
                 contentColor = onDock,
-                glass = useGlass,
-                uiBgStyle = uiBgStyle,
+                glass = false,
+                uiBgStyle = PlayerUiBackgroundStyle.NONE,
                 onClick = {
                   haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                   resetControlsTimestamp()
@@ -455,7 +455,7 @@ fun LumenPlayerControls(
             buttons = topCustomButtons,
             onExecute = { cmd -> viewModel.executeCustomCommand(cmd) },
             resetControlsTimestamp = resetControlsTimestamp,
-            surfaceColor = topButtonFill,
+            surfaceColor = chipSurfaceFill,
             borderStroke = dockBorder,
             glass = useGlass,
           )
@@ -512,7 +512,7 @@ fun LumenPlayerControls(
                   onOpenSheet(Sheets.Chapters)
                 },
                 shape = CircleShape,
-                color = topButtonFill,
+                color = chipSurfaceFill,
                 border = dockBorder,
                 modifier = Modifier.weight(1f, fill = false),
               ) {
@@ -559,7 +559,7 @@ fun LumenPlayerControls(
               buttons = bottomCustomButtons,
               onExecute = { cmd -> viewModel.executeCustomCommand(cmd) },
               resetControlsTimestamp = resetControlsTimestamp,
-              surfaceColor = topButtonFill,
+              surfaceColor = chipSurfaceFill,
               borderStroke = dockBorder,
               glass = useGlass,
               modifier = Modifier.widthIn(max = 780.dp),
@@ -1437,7 +1437,7 @@ private fun LumenSpeedPill(
   Surface(
     shape = CircleShape,
     color = if (isSpeedNonOne) activeFill else idleFill,
-    border = if (isSpeedNonOne) BorderStroke(1.dp, activeTint.copy(alpha = 0.55f)) else null,
+    border = null,
     modifier = Modifier
       .height(32.dp)
       .tvFocusHighlight(CircleShape, interactionSource, scale = 1.08f)
