@@ -77,6 +77,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,12 +87,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -625,16 +625,17 @@ fun LumenPlayerControls(
                   resetControlsTimestamp()
                   viewModel.seekTo(targetSec, isScrubbing = true)
                 },
-                onSeekFinish = { targetSec ->
+                onSeekFinish = { targetSec, resumePlayback ->
                   onSeekingChanged(false)
                   resetControlsTimestamp()
-                  viewModel.seekTo(targetSec, isScrubbing = false)
+                  if (resumePlayback) {
+                    viewModel.seekToAndResume(targetSec, exact = false)
+                  } else {
+                    viewModel.seekTo(targetSec, isScrubbing = false, exact = false)
+                  }
                 },
                 onTransientPause = {
                   if (!paused) viewModel.pause(transientPause = true)
-                },
-                onTransientResume = { wasPausedBeforeDrag ->
-                  if (!wasPausedBeforeDrag) viewModel.unpause()
                 },
               )
             }
@@ -905,24 +906,36 @@ private fun LumenTimelineSection(
   onToggleInvertDuration: () -> Unit,
   onSeekStart: () -> Unit,
   onSeekChange: (Int) -> Unit,
-  onSeekFinish: (Int) -> Unit,
+  onSeekFinish: (Int, Boolean) -> Unit,
   onTransientPause: () -> Unit,
-  onTransientResume: (Boolean) -> Unit,
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
   val safeDuration = duration.coerceAtLeast(1f)
   var isDragging by remember { mutableStateOf(false) }
   var dragPosition by remember { mutableFloatStateOf(position) }
+  var dragStartValue by remember { mutableFloatStateOf(position) }
+  var hasPausedForDrag by remember { mutableStateOf(false) }
   var lastEmittedSecond by remember { mutableIntStateOf(-1) }
   var wasPausedAtDragStart by remember { mutableStateOf(isPaused) }
   var sliderWidthPx by remember { mutableIntStateOf(0) }
 
+  // Lightweight post-seek settle hold so stale position polls don't snap the
+  // thumb backward for a few frames after releasing a drag or tapping.
+  var settling by remember { mutableStateOf(false) }
+  var settleTarget by remember { mutableFloatStateOf(Float.NaN) }
+  var settleUntilMs by remember { mutableLongStateOf(0L) }
+
   val latestDuration by rememberUpdatedState(duration)
   val latestPosition by rememberUpdatedState(position)
+  val latestIsPaused by rememberUpdatedState(isPaused)
   val latestOnSeekFinish by rememberUpdatedState(onSeekFinish)
 
-  val displayPos = (if (isDragging) dragPosition else position).coerceIn(0f, safeDuration)
+  val displayPos = when {
+    isDragging -> dragPosition
+    settling && !settleTarget.isNaN() -> settleTarget
+    else -> position
+  }.coerceIn(0f, safeDuration)
   val remaining = (duration - displayPos).coerceAtLeast(0f)
 
   val elapsedText = remember(displayPos.toInt()) {
@@ -950,8 +963,23 @@ private fun LumenTimelineSection(
     SliderState(displayPos, 0, 0f..safeDuration)
   }
 
-  LaunchedEffect(position, isDragging, safeDuration) {
-    if (!isDragging) {
+  LaunchedEffect(position, isDragging, settling, settleTarget, settleUntilMs, safeDuration) {
+    if (isDragging) return@LaunchedEffect
+    if (settling && !settleTarget.isNaN()) {
+      val now = android.os.SystemClock.uptimeMillis()
+      val arrived = kotlin.math.abs(position - settleTarget) <= 1.5f
+      if (arrived || now >= settleUntilMs) {
+        settling = false
+        settleTarget = Float.NaN
+        sliderState.value = position.coerceIn(0f, safeDuration)
+      } else {
+        sliderState.value = settleTarget.coerceIn(0f, safeDuration)
+        kotlinx.coroutines.delay(settleUntilMs - now)
+        settling = false
+        settleTarget = Float.NaN
+        sliderState.value = latestPosition.coerceIn(0f, safeDuration)
+      }
+    } else {
       sliderState.value = position.coerceIn(0f, safeDuration)
     }
   }
@@ -1013,29 +1041,44 @@ private fun LumenTimelineSection(
       Slider(
         state = sliderState,
         onValueChange = { nextValue ->
+          val clamped = nextValue.coerceIn(0f, safeDuration)
           if (!isDragging) {
             isDragging = true
+            settling = false
+            settleTarget = Float.NaN
+            dragStartValue = clamped
+            hasPausedForDrag = false
             wasPausedAtDragStart = isPaused
             lastEmittedSecond = -1
             onSeekStart()
+          }
+          // Only pause transiently once the finger actually scrubs away from the
+          // tap point so a plain seekbar tap doesn't trigger a redundant pause/resume.
+          if (!hasPausedForDrag && kotlin.math.abs(clamped - dragStartValue) >= 0.5f) {
+            hasPausedForDrag = true
             onTransientPause()
           }
-          val clamped = nextValue.coerceIn(0f, safeDuration)
           dragPosition = clamped
           sliderState.value = clamped
           val roundedSec = clamped.roundToInt()
-          if (roundedSec != lastEmittedSecond) {
+          if (hasPausedForDrag && roundedSec != lastEmittedSecond) {
             lastEmittedSecond = roundedSec
             onSeekChange(roundedSec)
           }
         },
         onValueChangeFinished = {
           if (isDragging) {
-            val finalSec = dragPosition.roundToInt()
+            val finalPos = dragPosition
+            val finalSec = finalPos.roundToInt()
+            val shouldResume = hasPausedForDrag && !wasPausedAtDragStart
             isDragging = false
+            hasPausedForDrag = false
             lastEmittedSecond = -1
-            latestOnSeekFinish(finalSec)
-            onTransientResume(wasPausedAtDragStart)
+            settling = true
+            settleTarget = finalPos
+            settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
+            sliderState.value = finalPos.coerceIn(0f, safeDuration)
+            latestOnSeekFinish(finalSec, shouldResume)
           }
         },
         enabled = duration > 0f,
@@ -1043,7 +1086,6 @@ private fun LumenTimelineSection(
         modifier = Modifier
           .fillMaxWidth()
           .height(30.dp)
-          .clip(RoundedCornerShape(10.dp))
           .then(
             if (isSliderFocused) {
               Modifier.border(BorderStroke(2.dp, accentColor.copy(alpha = 0.9f)), RoundedCornerShape(10.dp))
@@ -1054,13 +1096,24 @@ private fun LumenTimelineSection(
           .onKeyEvent { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown && latestDuration > 0f) {
               val step = 10f
+              val base = if (settling && !settleTarget.isNaN()) settleTarget else latestPosition
               when (keyEvent.key) {
                 Key.DirectionLeft -> {
-                  latestOnSeekFinish((latestPosition - step).coerceAtLeast(0f).roundToInt())
+                  val target = (base - step).coerceAtLeast(0f)
+                  settling = true
+                  settleTarget = target
+                  settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
+                  sliderState.value = target
+                  latestOnSeekFinish(target.roundToInt(), !latestIsPaused)
                   true
                 }
                 Key.DirectionRight -> {
-                  latestOnSeekFinish((latestPosition + step).coerceAtMost(latestDuration).roundToInt())
+                  val target = (base + step).coerceAtMost(latestDuration)
+                  settling = true
+                  settleTarget = target
+                  settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
+                  sliderState.value = target
+                  latestOnSeekFinish(target.roundToInt(), !latestIsPaused)
                   true
                 }
                 else -> false
@@ -1070,35 +1123,32 @@ private fun LumenTimelineSection(
             }
           },
         thumb = {
-          val thumbWidth by animateDpAsState(
+          val thumbSize by animateDpAsState(
             targetValue = when {
-              isDragging -> 6.dp
-              isSliderFocused -> 5.dp
-              else -> 4.dp
+              isDragging -> 18.dp
+              isSliderFocused -> 14.dp
+              else -> 12.dp
             },
             animationSpec = if (reduceMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
-            label = "lumen_thumb_width",
-          )
-          val thumbHeight by animateDpAsState(
-            targetValue = when {
-              isDragging -> 22.dp
-              isSliderFocused -> 20.dp
-              else -> 16.dp
-            },
-            animationSpec = if (reduceMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
-            label = "lumen_thumb_height",
+            label = "lumen_thumb_size",
           )
           Box(
             modifier = Modifier
-              .size(width = thumbWidth, height = thumbHeight)
+              .size(thumbSize)
               .background(color = accentColor, shape = CircleShape)
-              .border(BorderStroke(1.dp, onAccentColor.copy(alpha = 0.35f)), CircleShape),
+              .then(
+                if (isDragging || isSliderFocused) {
+                  Modifier.border(BorderStroke(2.dp, onAccentColor.copy(alpha = 0.55f)), CircleShape)
+                } else {
+                  Modifier
+                },
+              ),
           )
         },
         track = { state ->
           val activeFrac = state.coercedValueAsFraction.coerceIn(0f, 1f)
           val trackHeightDp by animateDpAsState(
-            targetValue = if (isDragging || isSliderFocused) 7.dp else 5.dp,
+            targetValue = if (isDragging || isSliderFocused) 6.dp else 4.5.dp,
             animationSpec = if (reduceMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
             label = "lumen_track_height",
           )
@@ -1109,58 +1159,63 @@ private fun LumenTimelineSection(
           ) {
             val h = size.height
             val w = size.width
-            val radius = CornerRadius(h / 2f, h / 2f)
+            val r = h / 2f
+            val cy = h / 2f
+            val trackEndX = (w - r).coerceAtLeast(r)
 
-            // Inactive background track
-            drawRoundRect(
+            // Inactive background track with true semicircular round caps
+            drawLine(
               color = Color.White.copy(alpha = 0.22f),
-              topLeft = Offset.Zero,
-              size = Size(w, h),
-              cornerRadius = radius,
+              start = Offset(r, cy),
+              end = Offset(trackEndX, cy),
+              strokeWidth = h,
+              cap = StrokeCap.Round,
             )
 
-            // Buffered / cached ranges
+            // Buffered / cached ranges with round caps
             if (duration > 0f && cacheRanges.isNotEmpty()) {
               cacheRanges.forEach { range ->
-                val startX = ((range.start / duration).coerceIn(0f, 1f)) * w
-                val endX = ((range.end / duration).coerceIn(0f, 1f)) * w
+                val startX = ((range.start / duration).coerceIn(0f, 1f) * w).coerceIn(r, trackEndX)
+                val endX = ((range.end / duration).coerceIn(0f, 1f) * w).coerceIn(r, trackEndX)
                 if (endX > startX) {
-                  drawRoundRect(
+                  drawLine(
                     color = Color.White.copy(alpha = 0.34f),
-                    topLeft = Offset(startX, 0f),
-                    size = Size(endX - startX, h),
-                    cornerRadius = radius,
+                    start = Offset(startX, cy),
+                    end = Offset(endX, cy),
+                    strokeWidth = h,
+                    cap = StrokeCap.Round,
                   )
                 }
               }
             }
 
-            // Active played track with subtle luminous gradient toward thumb
-            val activeW = (w * activeFrac).coerceIn(0f, w)
-            if (activeW > 0f) {
-              drawRoundRect(
+            // Active played track with round caps so the end is never flat
+            if (activeFrac > 0f) {
+              val activeEndX = (r + (trackEndX - r) * activeFrac).coerceIn(r, trackEndX)
+              drawLine(
                 brush = Brush.horizontalGradient(
                   colors = listOf(accentColor.copy(alpha = 0.85f), accentColor),
                   startX = 0f,
-                  endX = activeW,
+                  endX = activeEndX + r,
                 ),
-                topLeft = Offset.Zero,
-                size = Size(activeW, h),
-                cornerRadius = radius,
+                start = Offset(r, cy),
+                end = Offset(activeEndX, cy),
+                strokeWidth = h,
+                cap = StrokeCap.Round,
               )
             }
 
-            // Crisp chapter tick marks
+            // Subtle rounded chapter dots
             if (duration > 0f && chapters.size > 1) {
-              val tickWidth = 2.dp.toPx()
+              val dotRadius = (h * 0.28f).coerceAtLeast(1.2.dp.toPx())
               chapters.forEach { chapter ->
                 val frac = (chapter.start / duration).coerceIn(0f, 1f)
-                if (frac in 0.01f..0.99f) {
-                  val x = frac * w
-                  drawRect(
+                if (frac in 0.02f..0.98f) {
+                  val x = r + (trackEndX - r) * frac
+                  drawCircle(
                     color = Color.Black.copy(alpha = 0.55f),
-                    topLeft = Offset(x - tickWidth / 2f, 0f),
-                    size = Size(tickWidth, h),
+                    radius = dotRadius,
+                    center = Offset(x, cy),
                   )
                 }
               }

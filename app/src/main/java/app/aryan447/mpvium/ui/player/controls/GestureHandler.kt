@@ -467,9 +467,9 @@ fun GestureHandler(
     delay(280L)
     val target = trackpadLastClampedPos.roundToInt()
     if (!trackpadWasPaused) {
-      viewModel.seekToAndResume(target, exact = true)
+      viewModel.seekToAndResume(target, exact = false)
     } else {
-      viewModel.seekTo(target, isScrubbing = false, exact = true)
+      viewModel.seekTo(target, isScrubbing = false, exact = false)
     }
     trackpadSeekActive = false
     trackpadSeekDeltaSeconds = 0f
@@ -1795,11 +1795,16 @@ fun GestureHandler(
           var initialVideoPosition = 0f
           var lastClampedPosition = 0f
           var wasPlayerAlreadyPaused = false
+          var lastDispatchedScrubSec = Int.MIN_VALUE
+          var lastScrubDispatchMs = 0L
+          val cachedMaxDuration = (duration?.toFloat()?.takeIf { it > 0f }
+            ?: viewModel.preciseDuration.value.takeIf { it > 0f })
+            ?: 0f
           val secondsPerCm = horizontalSwipeSecondsPerCm.coerceIn(1f, 10f)
           val fullSwipeSeconds = when (fullSwipeSeekMode) {
             FullSwipeSeekMode.ThreeMinutes -> SWIPE_SEEK_FULL_SWIPE_SECONDS
             FullSwipeSeekMode.WholeVideo ->
-              (duration?.toFloat() ?: 0f)
+              cachedMaxDuration
                 .takeIf { it > 0f }
                 ?: SWIPE_SEEK_FULL_SWIPE_SECONDS
           }
@@ -1814,22 +1819,16 @@ fun GestureHandler(
                   val currentPosition = change.position
                   val deltaX = currentPosition.x - startPosition.x
                   val deltaY = currentPosition.y - startPosition.y
-                  val timeSinceStart = System.currentTimeMillis() - startTime
 
-                  // Tablet-specific responsive swipe gesture vs standard phone gesture.
-                  // Seek distance is normalized by physical finger travel, so the
-                  // pixel gate must not be absurdly low: an ordinary tap (touch slop
-                  // ~8dp, often >18px on high-density tablets) could previously fire
-                  // the swipe-seek, which transiently pauses, exact-seeks and resumes
-                  // — the reported "video pauses/freezes ~0.5-1s after a seek lands"
-                  // on tablets. Require a real swipe: past slop, clear horizontal
-                  // dominance, and a short time gate.
-                  val horizontalSlopPx = with(density) { 24.dp.toPx() }
-                  val isGestureTriggered = if (isTablet) {
-                    abs(deltaX) > horizontalSlopPx && abs(deltaX) > abs(deltaY) * 1.6f && timeSinceStart > 80L
-                  } else {
-                    abs(deltaX) > 30f && abs(deltaX) > abs(deltaY) * 2f && timeSinceStart > 100L
+                  // Require clear horizontal travel well past tap slop (~8dp)
+                  // with horizontal dominance, without an artificial start delay,
+                  // so swipe-to-seek engages immediately when sliding.
+                  val horizontalSlopPx = with(density) {
+                    if (isTablet) 22.dp.toPx() else 18.dp.toPx()
                   }
+                  val dominance = if (isTablet) 1.5f else 1.6f
+                  val isGestureTriggered =
+                    abs(deltaX) > horizontalSlopPx && abs(deltaX) > abs(deltaY) * dominance
 
                   if (gestureType == null &&
                       isGestureTriggered &&
@@ -1839,16 +1838,13 @@ fun GestureHandler(
 
                     gestureType = "horizontal_seek"
                     hasStartedSeeking = true
-                    initialVideoPosition = if (viewModel.isMedia3Active.value) {
-                      viewModel.precisePosition.value
-                    } else {
-                      (MpvPlayer.mpvOrNull?.getPropertyDouble("time-pos")
-                        ?: MpvPlayer.mpvOrNull?.propFlow<Int>("time-pos")?.value?.toDouble()
-                        ?: 0.0).toFloat()
-                    }
+                    initialVideoPosition = viewModel.precisePosition.value
+                      .takeIf { it > 0f }
+                      ?: (viewModel.pos?.toFloat() ?: 0f)
+                    lastDispatchedScrubSec = initialVideoPosition.roundToInt()
+                    lastScrubDispatchMs = android.os.SystemClock.uptimeMillis()
 
-                    // Pause before seeking to prevent decoder stalls.
-                    // Transient: keeps audio focus for an instant resume.
+                    // Pause transiently to prevent audio glitches while dragging.
                     wasPlayerAlreadyPaused = paused ?: false
                     if (!wasPlayerAlreadyPaused) {
                       viewModel.pause(transientPause = true)
@@ -1872,16 +1868,9 @@ fun GestureHandler(
                       fullSwipeSeconds = fullSwipeSeconds,
                     )
                     val targetPosition = (initialVideoPosition + seekAmount).coerceAtLeast(0f)
-                    // Prefer the live mpv duration if the Compose state has not
-                    // received it yet. A missing duration must NOT clamp every
-                    // forward seek to zero.
-                    val maxDuration = (duration?.toFloat()?.takeIf { it > 0f }
-                      ?: if (viewModel.isMedia3Active.value) {
-                        viewModel.preciseDuration.value.takeIf { it > 0f }
-                      } else {
-                        MpvPlayer.mpvOrNull?.getPropertyDouble("duration")?.toFloat()?.takeIf { it > 0f }
-                      })
-                      ?: 0f
+                    val maxDuration = duration?.toFloat()?.takeIf { it > 0f }
+                      ?: viewModel.preciseDuration.value.takeIf { it > 0f }
+                      ?: cachedMaxDuration
 
                     // Stop just short of EOF when duration is known. If duration
                     // is temporarily unavailable, keep the calculated target.
@@ -1904,11 +1893,18 @@ fun GestureHandler(
                     val currentPos = previewSecond
                     val seekDelta = previewSecond - initialVideoPosition.roundToInt()
 
-                    // Do not issue a new mpv seek on every pointer event.
-                    // Rapid queued seeks can complete out of order: a later
-                    // forward seek may briefly land, then an older seek can
-                    // pull playback back. Keep the preview responsive while
-                    // dragging and apply ONE exact seek when the gesture ends.
+                    // Dispatch gently throttled keyframe preview seeks during
+                    // longer drags; quick flicks (<160ms) skip straight to one
+                    // keyframe seek on release. Serialized on seekDispatcher so
+                    // seeks never race out of order or overload MediaTek decoders.
+                    val nowUptime = android.os.SystemClock.uptimeMillis()
+                    if (previewSecond != lastDispatchedScrubSec &&
+                      nowUptime - lastScrubDispatchMs >= 160L
+                    ) {
+                      lastDispatchedScrubSec = previewSecond
+                      lastScrubDispatchMs = nowUptime
+                      viewModel.seekTo(previewSecond, isScrubbing = true, exact = false)
+                    }
 
                     // Format and display time position updates
                     val currentTimeStr = formatSeekTime(currentPos)
@@ -1940,15 +1936,16 @@ fun GestureHandler(
             }
           } while (event.changes.any { it.pressed })
 
-          // Apply the final exact seek when gesture ends, ordered
-          // seek-then-resume so playback can't resume at the pre-seek
-          // position before the seek lands (post-seek stall on slow devices).
+          // Apply the final seek when gesture ends (keyframe seek by default
+          // for instant response on MediaTek decoders; exact when Precise
+          // seeking is enabled or the clip is under 2 minutes), ordered
+          // seek-then-resume so playback resumes cleanly at the target.
           if (hasStartedSeeking) {
             val target = lastClampedPosition.roundToInt()
             if (!wasPlayerAlreadyPaused) {
-              viewModel.seekToAndResume(target, exact = true)
+              viewModel.seekToAndResume(target, exact = false)
             } else {
-              viewModel.seekTo(target, isScrubbing = false, exact = true)
+              viewModel.seekTo(target, isScrubbing = false, exact = false)
             }
             viewModel.playerUpdate.update { PlayerUpdates.None }
             viewModel.hideSeekBar()

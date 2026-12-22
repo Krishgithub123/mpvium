@@ -739,6 +739,7 @@ class PlayerViewModel(
   val remainingTime: StateFlow<Int> = _remainingTime.asStateFlow()
   private var sleepFadeBaseVolume: Int? = null
   private val pauseDispatcher = Dispatchers.IO.limitedParallelism(1)
+  private val seekDispatcher = Dispatchers.IO.limitedParallelism(1)
   private val pauseSequence = java.util.concurrent.atomic.AtomicLong(0L)
   @Volatile private var pendingPauseTarget: Boolean? = null
   @Volatile private var pendingPauseDeadlineMs: Long = 0L
@@ -2340,7 +2341,7 @@ class PlayerViewModel(
       if (remaining > 0L) {
         val sequence = seekSequence.incrementAndGet()
         val cachedDuration = duration
-        trailingScrubSeekJob = viewModelScope.launch(Dispatchers.IO) {
+        trailingScrubSeekJob = viewModelScope.launch(seekDispatcher) {
           delay(remaining)
           if (sequence != seekSequence.get()) return@launch
           lastScrubSeekUptimeMs = android.os.SystemClock.uptimeMillis()
@@ -2352,7 +2353,8 @@ class PlayerViewModel(
     }
     val sequence = seekSequence.incrementAndGet()
     val cachedDuration = duration
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(seekDispatcher) {
+      if (sequence != seekSequence.get()) return@launch
       dispatchAbsoluteSeek(position, isScrubbing, sequence, cachedDuration, forceExact = exact)
     }
   }
@@ -2378,15 +2380,16 @@ class PlayerViewModel(
     registerSeekTarget(position.toFloat())
     val sequence = seekSequence.incrementAndGet()
     val cachedDuration = duration
-    viewModelScope.launch(Dispatchers.IO) {
-      dispatchAbsoluteSeek(
+    viewModelScope.launch(seekDispatcher) {
+      if (sequence != seekSequence.get()) return@launch
+      val applied = dispatchAbsoluteSeek(
         position = position,
         isScrubbing = false,
         sequence = sequence,
         cachedDuration = cachedDuration,
         forceExact = exact,
       )
-      if (sequence != seekSequence.get()) return@launch
+      if (!applied || sequence != seekSequence.get()) return@launch
       withContext(Dispatchers.Main) {
         applyPauseState(targetPaused = false, manageAudioFocus = true)
       }
@@ -2644,6 +2647,7 @@ class PlayerViewModel(
       }
       return true
     }
+    if (sequence != seekSequence.get()) return false
     val maxDuration = cachedDuration ?: MpvPlayer.mpv.getPropertyInt("duration") ?: 0
     var clampedPosition = position.coerceIn(0, maxDuration)
 
@@ -2686,7 +2690,7 @@ class PlayerViewModel(
     val cachedDuration = duration
     val cachedPos = pos
     seekCoalesceJob =
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(seekDispatcher) {
         delay(SEEK_COALESCE_DELAY_MS)
         val toApply = pendingSeekOffset
         pendingSeekOffset = 0
