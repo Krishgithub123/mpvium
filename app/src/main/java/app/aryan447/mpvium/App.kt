@@ -5,6 +5,7 @@ import app.aryan447.mpvium.database.repository.VideoMetadataCacheRepository
 import app.aryan447.mpvium.di.DatabaseModule
 import app.aryan447.mpvium.di.FileManagerModule
 import app.aryan447.mpvium.di.PreferencesModule
+import app.aryan447.mpvium.domain.companion.CompanionManager
 import app.aryan447.mpvium.preferences.AppearancePreferences
 import app.aryan447.mpvium.presentation.crash.CrashActivity
 import app.aryan447.mpvium.presentation.crash.GlobalExceptionHandler
@@ -24,6 +25,7 @@ class App : Application() {
   private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   private val metadataCache: VideoMetadataCacheRepository by inject()
   private val appearancePreferences: AppearancePreferences by inject()
+  private val companionManager: CompanionManager by inject()
 
   override fun onCreate() {
     super.onCreate()
@@ -51,6 +53,13 @@ class App : Application() {
     AnnouncementNotificationHelper.createNotificationChannel(this)
     if (appearancePreferences.announcementsEnabled.get()) {
       AnnouncementWorker.schedulePeriodic(this, appearancePreferences.notificationCheckInterval.get())
+
+    // Start Companion Mode LAN server/discovery if enabled
+    applicationScope.launch(Dispatchers.IO) {
+      runCatching {
+        companionManager.start()
+      }
+    }
     }
   }
 }

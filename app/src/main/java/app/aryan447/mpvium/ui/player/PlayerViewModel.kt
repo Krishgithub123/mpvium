@@ -110,6 +110,18 @@ class PlayerViewModel(
   private val anime4kManager: app.aryan447.mpvium.domain.anime4k.Anime4KManager by inject()
   private val browserPreferences: app.aryan447.mpvium.preferences.BrowserPreferences by inject()
   private val subtitleProfileRepository: app.aryan447.mpvium.repository.subtitle.SubtitleProfileRepository by inject()
+  private val companionManager: app.aryan447.mpvium.domain.companion.CompanionManager by inject()
+
+  val companionBridge: CompanionPlayerBridge by lazy {
+    CompanionPlayerBridge(
+      viewModel = this,
+      host = host,
+      scope = viewModelScope,
+      companionManager = companionManager,
+      decoderPreferences = decoderPreferences,
+      anime4kManager = anime4kManager,
+    )
+  }
 
   // Playlist items for the playlist sheet
   private val _playlistItems = kotlinx.coroutines.flow.MutableStateFlow<List<app.aryan447.mpvium.ui.player.controls.components.sheets.PlaylistItem>>(emptyList())
@@ -309,6 +321,7 @@ class PlayerViewModel(
   val brightnessOverscroll: StateFlow<Float> = _brightnessOverscroll.asStateFlow()
 
   init {
+    companionBridge.attach()
     // Detect when playback enters an intro/recap window so the UI can offer a skip.
     // Suspends completely when there are no intro windows or playback is paused.
     viewModelScope.launch {
@@ -3985,6 +3998,7 @@ class PlayerViewModel(
 
   override fun onCleared() {
     dynamicCropController.stop(restoreDecoder = false)
+    companionBridge.detach()
     cachePollJob?.cancel()
     cachePollJob = null
     decoderSwitchJob?.cancel()

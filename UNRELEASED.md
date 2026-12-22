@@ -38,6 +38,9 @@
 - Added "What Did They Say?" Clarify Rewind, a customizable button, gesture, and TV remote mapping that rewinds 8 seconds and temporarily enables subtitles for 10 seconds.
 - Added Time-Aware Resume Context Rewind, stepping back 3–10 seconds based on how long ago you last watched a video, with a 2-second pill to jump back to the exact saved spot and a toggle in Settings → Player.
 - Added an Undo pill for 4 seconds after jumping more than 25 seconds via seekbar tap, scrub, or gesture, with a toggle in Settings → Player → Seek.
+- Added Watch Together sync playback, chapter navigation, remote sleep timer, moment bookmarks, searchable peer title filtering, and automatic Wi-Fi reconnect to Companion Mode.
+- Added Companion Mode over local Wi-Fi/LAN with mDNS discovery, 4-digit PIN pairing, phone remote control (haptic jog wheel and touchpad), bidirectional library browsing and streaming between phone and tablet/TV, seamless playback handoff, second-screen track/subtitle/MediaInfo/Anime4K controls, URL throwing, and Late-Night Private Audio.
+- Added an optional Support link in About that opens the website's support page.
 
 - Added Android Media3 (ExoPlayer) native playback support for hardware Dolby Vision, with an Auto mode in Settings → Decoder → Playback Engine and an in-player engine switcher in the Decoder sheet.
 - Added Smart Subtitle Contrast Boost toggle in the Subtitles sheet for a subtle dark backdrop pill behind subtitles on bright scenes.
@@ -91,6 +94,7 @@
 - Fixed single-episode series pulling unrelated videos from the same folder into the Now Playing queue.
 - Fixed player UI freezing when tapping the title chevron on a single-episode series with no chapters.
 - Settings no longer crashes when opened or tapped on Play Store builds.
+- Fixed a crash when opening Settings → Companion Mode caused by a missing preference theme composition local.
 - Reduced battery drain during video playback by stopping background position polling, overlay recompositions, and 1 Hz notification updates while controls are hidden, and matching the display refresh rate to the video on Android 11+.
 - Opening the on-screen keyboard when the Settings search field is clicked.
 - Modern and TV layouts now respect the configured controls auto-hide delay setting instead of using hardcoded values.
