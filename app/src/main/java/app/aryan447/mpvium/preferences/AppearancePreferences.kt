@@ -219,19 +219,19 @@ class AppearancePreferences(
   val portraitBottomControls =
     preferenceStore.getString(
       "portrait_bottom_controls",
-      "AUDIO_TRACK,SUBTITLES,PLAYBACK_SPEED,BOOKMARKS_CHAPTERS,PICTURE_IN_PICTURE,MORE_OPTIONS,AB_LOOP,EXPLAIN",
+      "AUDIO_TRACK,SUBTITLES,ASPECT_RATIO,PLAYBACK_SPEED,BOOKMARKS_CHAPTERS,PICTURE_IN_PICTURE,MORE_OPTIONS,AB_LOOP,EXPLAIN",
     )
 
   val modernActionControls =
     preferenceStore.getString(
       "modern_action_controls",
-      "SUBTITLES,AUDIO_TRACK,EXPLAIN,MORE_OPTIONS",
+      "SUBTITLES,AUDIO_TRACK,ASPECT_RATIO,EXPLAIN,MORE_OPTIONS",
     )
 
   val zenActionControls =
     preferenceStore.getString(
       "zen_action_controls",
-      "SUBTITLES,MORE_OPTIONS",
+      "SUBTITLES,ASPECT_RATIO,MORE_OPTIONS",
     )
 
   val zenSecondaryActionControls =

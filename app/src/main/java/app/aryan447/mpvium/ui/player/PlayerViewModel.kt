@@ -966,7 +966,7 @@ class PlayerViewModel(
      * every seek stalls. Dropped intermediates are safe: the scrub preview is
      * local UI state and the release always issues one final exact seek.
      */
-    const val SCRUB_SEEK_THROTTLE_MS = 80L
+    const val SCRUB_SEEK_THROTTLE_MS = 50L
 
     /**
      * Landing tolerance (seconds): on gesture release, mpv is already parked
@@ -2324,15 +2324,30 @@ class PlayerViewModel(
     seekToInternal(position, isScrubbing = isScrubbing, exact = exact)
   }
 
+  private var trailingScrubSeekJob: Job? = null
+
   private fun seekToInternal(
     position: Int,
     isScrubbing: Boolean = false,
     exact: Boolean = false,
   ) {
     registerSeekTarget(position.toFloat())
+    trailingScrubSeekJob?.cancel()
+    trailingScrubSeekJob = null
     if (isScrubbing) {
       val now = android.os.SystemClock.uptimeMillis()
-      if (now - lastScrubSeekUptimeMs < SCRUB_SEEK_THROTTLE_MS) return
+      val remaining = SCRUB_SEEK_THROTTLE_MS - (now - lastScrubSeekUptimeMs)
+      if (remaining > 0L) {
+        val sequence = seekSequence.incrementAndGet()
+        val cachedDuration = duration
+        trailingScrubSeekJob = viewModelScope.launch(Dispatchers.IO) {
+          delay(remaining)
+          if (sequence != seekSequence.get()) return@launch
+          lastScrubSeekUptimeMs = android.os.SystemClock.uptimeMillis()
+          dispatchAbsoluteSeek(position, isScrubbing = true, sequence = sequence, cachedDuration = cachedDuration, forceExact = exact)
+        }
+        return
+      }
       lastScrubSeekUptimeMs = now
     }
     val sequence = seekSequence.incrementAndGet()
@@ -2358,6 +2373,8 @@ class PlayerViewModel(
     position: Int,
     exact: Boolean = false,
   ) {
+    trailingScrubSeekJob?.cancel()
+    trailingScrubSeekJob = null
     registerSeekTarget(position.toFloat())
     val sequence = seekSequence.incrementAndGet()
     val cachedDuration = duration

@@ -91,16 +91,28 @@ fun OnlineSubtitleSearchSheet(
 
   val keyboardController = LocalSoftwareKeyboardController.current
   val mediaInfo = remember(mediaTitle) { MediaInfoParser.parse(mediaTitle) }
-  var searchQuery by remember { mutableStateOf(mediaInfo.title) }
+  val detectedEpisodeCode = remember(mediaInfo) {
+    buildString {
+      if (mediaInfo.season != null) append(String.format(Locale.US, "S%02d", mediaInfo.season))
+      if (mediaInfo.episode != null) append(String.format(Locale.US, "E%02d", mediaInfo.episode))
+    }.takeIf { it.isNotBlank() }
+  }
+  val defaultSearchQuery = remember(mediaInfo, detectedEpisodeCode) {
+    when {
+      mediaInfo.title.isBlank() -> mediaTitle
+      detectedEpisodeCode != null -> "${mediaInfo.title} $detectedEpisodeCode"
+      else -> mediaInfo.title
+    }
+  }
+  var searchQuery by remember(mediaTitle) { mutableStateOf(defaultSearchQuery) }
 
   // Build the detected info string for display
-  val detectedInfo = remember(mediaInfo) {
+  val detectedInfo = remember(mediaInfo, detectedEpisodeCode) {
     buildString {
       append(mediaInfo.title)
-      if (mediaInfo.season != null || mediaInfo.episode != null) {
+      if (detectedEpisodeCode != null) {
         append(" • ")
-        if (mediaInfo.season != null) append("S${String.format("%02d", mediaInfo.season)}")
-        if (mediaInfo.episode != null) append("E${String.format("%02d", mediaInfo.episode)}")
+        append(detectedEpisodeCode)
       }
       mediaInfo.year?.let { append(" ($it)") }
     }
@@ -120,10 +132,20 @@ fun OnlineSubtitleSearchSheet(
     episode?.let { String.format(Locale.US, "E%02d", it) }
   }
 
+  // Keep the search field synced with the selected season/episode (e.g. "Panchayat S01E02")
+  LaunchedEffect(selectedMedia?.title, selectedSeason?.season_number, selectedEpisode?.episode_number) {
+    val showTitle = selectedMedia?.title ?: return@LaunchedEffect
+    val code = buildString {
+      selectedSeason?.season_number?.let { append(String.format(Locale.US, "S%02d", it)) }
+      selectedEpisode?.episode_number?.let { append(String.format(Locale.US, "E%02d", it)) }
+    }
+    searchQuery = if (code.isNotBlank()) "$showTitle $code" else showTitle
+  }
+
   // Auto-trigger search on open
-  LaunchedEffect(mediaInfo) {
-    if (mediaInfo.title.isNotBlank()) {
-      onSearchMedia(mediaInfo.title)
+  LaunchedEffect(defaultSearchQuery) {
+    if (defaultSearchQuery.isNotBlank()) {
+      onSearchMedia(defaultSearchQuery)
     }
   }
 
@@ -132,7 +154,7 @@ fun OnlineSubtitleSearchSheet(
       detectedInfo = detectedInfo,
       searchQuery = searchQuery,
       onSearchQueryChange = { searchQuery = it },
-      mediaInfoTitle = mediaInfo.title,
+      mediaInfoTitle = defaultSearchQuery,
       contextSeasonTag = contextSeasonTag,
       contextEpisodeTag = contextEpisodeTag,
       isSearching = isSearching,
@@ -188,7 +210,7 @@ fun OnlineSubtitleSearchSheet(
         SubtitleSearchField(
           query = searchQuery,
           onQueryChange = { searchQuery = it },
-          detectedTitle = mediaInfo.title,
+          detectedTitle = defaultSearchQuery,
           isBusy = isSearching || isDownloading || isSearchingMedia,
           onSubmit = { q ->
             searchQuery = q
@@ -622,15 +644,21 @@ fun WyzieSubtitleRow(
     // not added to it. Otherwise the result inherits the episode being searched.
     val episodeTag = parsed.episodeTag
         ?: fallbackEpisodeTag.takeIf { parsed.seasonTag == null }
+    val episodeCode = buildString {
+        seasonTag?.let(::append)
+        episodeTag?.let(::append)
+    }.takeIf { it.isNotBlank() }
+    val baseTitle = parsed.displayTitle.ifBlank { subtitle.displayName }
+    val rowTitle = remember(baseTitle, episodeCode) {
+        if (episodeCode != null && !baseTitle.contains(episodeCode, ignoreCase = true)) {
+            "$baseTitle $episodeCode"
+        } else {
+            baseTitle
+        }
+    }
     // A subtitle has no resolution, codec, or audio of its own, so only the
     // identifiers that tell two subtitles apart are shown as tags.
     val tags = buildList {
-        if (episodeTag != null) {
-            seasonTag?.let { add(it to false) }
-            add(episodeTag to true)
-        } else {
-            seasonTag?.let { add(it to true) }
-        }
         releaseGroup?.let { add(it to false) }
         if (parsed.isForced) add(forcedLabel to false)
         if (subtitle.isHearingImpaired) add(hearingImpairedLabel to false)
@@ -677,7 +705,7 @@ fun WyzieSubtitleRow(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = parsed.displayTitle.ifBlank { subtitle.displayName },
+                    text = rowTitle,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,

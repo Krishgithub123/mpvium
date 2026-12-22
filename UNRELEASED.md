@@ -97,6 +97,10 @@
 
 ### Fixed
 
+- Holding visible subtitles now reliably enters subtitle drag mode across letterboxed, cropped, and zoomed videos (accounting for multi-line text above the baseline, margins, and small thumb jitter) instead of accidentally activating 2× playback speed.
+- Smoothed seekbar dragging in Classic and Modern layouts by keeping the thumb gliding continuously while dispatching seeks only on whole-second changes, transiently pausing during Modern drags, and adding a trailing-edge seek (50 ms throttle) so stopping mid-drag lands on the exact target.
+- Added the Aspect Ratio button by default to the Classic portrait, Modern, and Zen player control layouts (tap cycles Fit/Stretch/Crop/Dynamic Crop; long-press opens preset and custom ratios).
+- Online subtitle search now includes season and episode numbers (for example `Panchayat S01E01`) in the search query and subtitle result titles.
 - Added **Audio output** (`Auto (AudioTrack)`, `AudioTrack`, `AAudio`, `OpenSL ES`) and **Keep audio active when paused** (default on; uses slightly more battery while paused) in Settings → Audio, and moved pause/resume audio focus, MediaSession updates, and polling JNI calls off the main and mpv event threads to reduce play/pause skips across HW, HW+, and SW decoders.
 - Fixed the Back button in the Classic layout's portrait top bar expanding over the video and blocking taps on the seekbar, pause, and skip buttons.
 - Fixed the One-Handed Thumb Arc menu keeping its old height above the controls after switching between the Classic and Zen player layouts.
