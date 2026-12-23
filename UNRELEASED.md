@@ -60,6 +60,7 @@
 
 ### Changed
 
+- Sped up online subtitle search by streaming results as each provider responds (instead of waiting for the slowest scraper), cutting scraper timeouts from 8 s to 5 s (3 s connect), running Cinemeta movie/series and TMDB lookups in parallel, cancelling superseded searches, lowering autocomplete debounce from 300 ms to 180 ms, and adding a 5-minute in-memory search cache.
 - Player episode headers now prefer official episode titles fetched from TMDB, keeping the locally parsed filename title as a fallback.
 - Replaced the bottom navigation tab labels switch with a three-way **Tab labels** setting (Always, Selected tab, Never; defaulting to **Selected tab**) plus a **Compact navigation bar** toggle (on by default) that hugs the tabs when labels are hidden or selected-only.
 - Home featured hero banners now auto-advance every 5 seconds and prioritize movies and series with backdrop/poster artwork.

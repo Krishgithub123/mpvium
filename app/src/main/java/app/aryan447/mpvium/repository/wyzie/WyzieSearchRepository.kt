@@ -9,6 +9,10 @@ import app.aryan447.mpvium.utils.media.ChecksumUtils
 import app.aryan447.mpvium.utils.media.SubtitleReleaseParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -20,6 +24,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class WyzieSubtitle(
@@ -339,10 +344,18 @@ class WyzieSearchRepository(
     private val wyzieBase = "https://sub.wyzie.io"
     // Provider links can point anywhere, so reject LAN and loopback targets.
     private val downloadClient = SubtitleSiteText.publicClient(client)
-    // Cache numericId -> ttId for series details
-    private val idToTtCache = mutableMapOf<Int, String>()
+    // Cache numericId -> ttId for series details (thread-safe across IO workers)
+    private val idToTtCache = ConcurrentHashMap<Int, String>()
+    private val imdbIdCache = ConcurrentHashMap<String, String>()
+    private val mediaTypeCache = ConcurrentHashMap<String, String>()
+    private data class CachedSearch(val timestampMs: Long, val results: List<WyzieSubtitle>)
+    private val subtitleSearchCache = ConcurrentHashMap<String, CachedSearch>()
 
     companion object {
+        private const val SEARCH_CACHE_TTL_MS = 5 * 60 * 1000L
+        private const val SEARCH_CACHE_MAX_ENTRIES = 32
+        private val LANGUAGE_NAME_TO_CODE: Map<String, String> =
+            WyzieLanguages.ALL.entries.associate { (code, name) -> name.lowercase() to code }
         internal val TITLE_ALIASES = mapOf(
             "got" to "Game of Thrones",
             "aot" to "Attack on Titan",
@@ -383,17 +396,51 @@ class WyzieSearchRepository(
         query: String,
         season: Int? = null,
         episode: Int? = null,
-        year: String? = null
+        year: String? = null,
+        onPartialResults: (suspend (List<WyzieSubtitle>) -> Unit)? = null,
     ): Result<List<WyzieSubtitle>> = withContext(Dispatchers.IO) {
         try {
             val isSeries = season != null && episode != null
+            val enabledLangsKey = preferences.subdlLanguages.get().sorted().joinToString(",")
+            val enabledSourcesKey = preferences.keylessSources.get().sorted().joinToString(",")
+            val cacheKey = "${query.trim().lowercase()}|${season ?: ""}|${episode ?: ""}|${year ?: ""}|$enabledLangsKey|$enabledSourcesKey"
+            val nowMs = System.currentTimeMillis()
+            subtitleSearchCache[cacheKey]?.let { cached ->
+                if (nowMs - cached.timestampMs < SEARCH_CACHE_TTL_MS && cached.results.isNotEmpty()) {
+                    return@withContext Result.success(cached.results)
+                }
+            }
+
             // Resolve the IMDb id once so both keyless providers can share it.
             val imdbId = runCatching { resolveImdbId(query, year, preferSeries = isSeries) }.getOrNull()
+
+            // Stream merged results immediately as each provider finishes so fast
+            // providers (like OpenSubtitles v3) never wait on slower scrapers.
+            val partialMutex = Mutex()
+            val accumulated = LinkedHashMap<String, WyzieSubtitle>()
+            suspend fun publishPartial(batch: List<WyzieSubtitle>) {
+                if (batch.isEmpty() || onPartialResults == null) return
+                val snapshot = partialMutex.withLock {
+                    var added = false
+                    for (item in batch) {
+                        if (accumulated.putIfAbsent(item.url, item) == null) added = true
+                    }
+                    if (!added) return@withLock null
+                    filterAndSort(accumulated.values.toList(), query)
+                }
+                if (!snapshot.isNullOrEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        onPartialResults(snapshot)
+                    }
+                }
+            }
 
             // Keyless Stremio (OpenSubtitles v3) plus SubSource when its key is set,
             // plus the keyless subtitle websites that need no key at all.
             val stremioDeferred = async {
-                runCatching { stremioSearch(query, season, episode, year, imdbId) }.getOrNull()
+                runCatching { stremioSearch(query, season, episode, year, imdbId) }
+                    .getOrNull()
+                    ?.also { publishPartial(it) }
             }
             val sitesDeferred = async {
                 runCatching {
@@ -404,11 +451,15 @@ class WyzieSearchRepository(
                         episode = episode,
                         year = year,
                         enabled = preferences.keylessSources.get(),
+                        onProviderResults = { batch -> publishPartial(batch) },
                     )
                 }.getOrNull()
             }
             val subsourceDeferred = if (subsource.isConfigured) {
-                async { runCatching { subsource.search(query, imdbId, season, episode, year) } }
+                async {
+                    runCatching { subsource.search(query, imdbId, season, episode, year) }
+                        .onSuccess { publishPartial(it) }
+                }
             } else null
             val stremioResult = stremioDeferred.await()
             val siteResults = sitesDeferred.await()
@@ -424,8 +475,9 @@ class WyzieSearchRepository(
                 (siteResults ?: emptyList())
             // Apply the language filter first: results in languages the user
             // turned off must not stop the keyed search from running.
-            val filteredKeyless = filterAndSort(keylessResults, query)
+            val filteredKeyless = filterAndSort(keylessResults.distinctBy { it.url }, query)
             if (filteredKeyless.isNotEmpty()) {
+                cacheSearchResults(cacheKey, filteredKeyless)
                 return@withContext Result.success(filteredKeyless)
             }
             // If no keyless provider returned results and we have no Wyzie key, return empty (no 401)
@@ -500,33 +552,43 @@ class WyzieSearchRepository(
                 results
             }
 
-            Result.success(filterAndSort(filteredResults, query))
+            val finalResults = filterAndSort(filteredResults, query)
+            if (finalResults.isNotEmpty()) {
+                cacheSearchResults(cacheKey, finalResults)
+            }
+            Result.success(finalResults)
         } catch (e: Exception) {
             Log.e("WyzieSearchRepository", "Search failed: ${e.message}", e)
             Result.failure(e)
         }
     }
 
+    private fun cacheSearchResults(cacheKey: String, results: List<WyzieSubtitle>) {
+        if (subtitleSearchCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+            val oldest = subtitleSearchCache.entries.minByOrNull { it.value.timestampMs }?.key
+            if (oldest != null) subtitleSearchCache.remove(oldest)
+        }
+        subtitleSearchCache[cacheKey] = CachedSearch(System.currentTimeMillis(), results)
+    }
+
     private fun filterAndSort(results: List<WyzieSubtitle>, query: String): List<WyzieSubtitle> {
         val selectedLangsRaw = preferences.subdlLanguages.get()
-        val languages = if (selectedLangsRaw.isNotEmpty() && !selectedLangsRaw.contains("all")) {
-            selectedLangsRaw.joinToString(",").lowercase()
+        val allowedLangs = if (selectedLangsRaw.isNotEmpty() && !selectedLangsRaw.contains("all")) {
+            selectedLangsRaw.map { it.trim().lowercase() }.toSet()
         } else null
-        val filtered = if (languages != null && languages != "all") {
-            val allowedLangs = languages.split(",").map { it.trim() }
+        val filtered = if (allowedLangs != null) {
             results.filter { sub ->
-                val subLangCode = WyzieLanguages.ALL.entries.find {
-                    it.value.equals(sub.language, ignoreCase = true)
-                }?.key ?: sub.language?.lowercase()
-                allowedLangs.contains(subLangCode)
+                val langLower = sub.language?.lowercase()
+                val subLangCode = langLower?.let { LANGUAGE_NAME_TO_CODE[it] ?: it }
+                subLangCode in allowedLangs
             }
         } else results
 
+        val queryLower = query.lowercase()
         return filtered.sortedWith(compareByDescending<WyzieSubtitle> { sub ->
             val name = sub.displayName.lowercase()
-            val q = query.lowercase()
             var score = 0
-            if (name.contains(q)) score += 100
+            if (queryLower.isNotBlank() && name.contains(queryLower)) score += 100
             if (name.contains("720p") || name.contains("1080p") || name.contains("2160p")) score += 50
             if (name.contains("web-dl") || name.contains("webrip") || name.contains("bluray")) score += 40
             if (name.contains("yify") || name.contains("sparks") || name.contains("rarbg")) score += 30
@@ -535,7 +597,7 @@ class WyzieSearchRepository(
     }
 
     // ---- Stremio keyless implementation ----
-    private fun stremioSearch(
+    private suspend fun stremioSearch(
         query: String,
         season: Int?,
         episode: Int?,
@@ -556,9 +618,14 @@ class WyzieSearchRepository(
         // Already an IMDB ID
         if (query.startsWith("tt", ignoreCase = true)) return query.lowercase()
         if (query.all { it.isDigit() } && query.length >= 5) return "tt$query"
+        val cacheKey = "${query.trim().lowercase()}|${year ?: ""}|$preferSeries"
+        imdbIdCache[cacheKey]?.let { return it }
         // Try Cinemeta search (type-aware)
         val cinemetaId = cinemetaSearchForImdbId(query, year, preferSeries)
-        if (cinemetaId != null) return cinemetaId
+        if (cinemetaId != null) {
+            imdbIdCache[cacheKey] = cinemetaId
+            return cinemetaId
+        }
         // Fallback to Wyzie TMDB search for IMDB mapping (still keyless for search)
         return try {
             val tmdbResults = tmdbSearch(query)
@@ -572,31 +639,35 @@ class WyzieSearchRepository(
                     ?: pool.firstOrNull { it.releaseYear?.startsWith(year.take(3)) == true }
                     ?: pool[0]
             } else pool[0]
-            // Try to get IMDB via Cinemeta detail using TMDB? We can search again with title
-            cinemetaSearchForImdbId(result.title, year, preferSeries) ?: "tt${result.id}"
+            val resolved = cinemetaSearchForImdbId(result.title, year, preferSeries) ?: "tt${result.id}"
+            imdbIdCache[cacheKey] = resolved
+            resolved
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun detectType(imdbId: String): String {
-        // Fetch meta to detect type, checking both movie and series catalogs
+    private suspend fun detectType(imdbId: String): String = coroutineScope {
         val ttId = if (imdbId.startsWith("tt")) imdbId else "tt$imdbId"
-        listOf("movie", "series").forEach { catalogType ->
-            try {
-                val url = "$cinemetaBase/meta/$catalogType/$ttId.json"
-                val req = Request.Builder().url(url).build()
-                client.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val body = resp.body.string()
-                        val parsed = json.decodeFromString<CinemetaMetaResponse>(body)
-                        val metaType = parsed.meta?.type
-                        if (!metaType.isNullOrBlank()) return metaType
+        mediaTypeCache[ttId]?.let { return@coroutineScope it }
+        val lookups = listOf("movie", "series").map { catalogType ->
+            async(Dispatchers.IO) {
+                try {
+                    val url = "$cinemetaBase/meta/$catalogType/$ttId.json"
+                    val req = Request.Builder().url(url).build()
+                    client.newCall(req).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            val body = resp.body.string()
+                            val parsed = json.decodeFromString<CinemetaMetaResponse>(body)
+                            parsed.meta?.type?.takeIf { it.isNotBlank() }
+                        } else null
                     }
-                }
-            } catch (_: Exception) {}
-        }
-        return "movie"
+                } catch (_: Exception) { null }
+            }
+        }.awaitAll()
+        val resolved = lookups.firstOrNull { it != null } ?: "movie"
+        mediaTypeCache[ttId] = resolved
+        resolved
     }
 
     private fun cinemetaSearchForImdbId(query: String, year: String?, preferSeries: Boolean): String? {
@@ -795,15 +866,20 @@ class WyzieSearchRepository(
     suspend fun searchMedia(query: String): Result<List<WyzieTmdbResult>> = withContext(Dispatchers.IO) {
         try {
             val expandedQuery = TITLE_ALIASES[query.lowercase().trim()] ?: query
-            
-            // Try Wyzie TMDB search first as it provides real TMDB IDs
-            val tmdbResults = runCatching { tmdbSearch(expandedQuery) }.getOrNull()
-            if (!tmdbResults.isNullOrEmpty()) return@withContext Result.success(tmdbResults)
-            
-            // Fallback to Cinemeta keyless search
-            val cinemetaResults = runCatching { cinemetaSearchMedia(expandedQuery) }.getOrNull()
+
+            // Run Wyzie TMDB and keyless Cinemeta searches concurrently so a slow
+            // or failing TMDB endpoint never adds a serial timeout before Cinemeta.
+            val tmdbDeferred = async { runCatching { tmdbSearch(expandedQuery) }.getOrNull() }
+            val cinemetaDeferred = async { runCatching { cinemetaSearchMedia(expandedQuery) }.getOrNull() }
+            val tmdbResults = tmdbDeferred.await()
+            if (!tmdbResults.isNullOrEmpty()) {
+                cinemetaDeferred.cancel()
+                return@withContext Result.success(tmdbResults)
+            }
+
+            val cinemetaResults = cinemetaDeferred.await()
             if (!cinemetaResults.isNullOrEmpty()) return@withContext Result.success(cinemetaResults)
-            
+
             // Final fallback to original query if expanded query failed
             if (expandedQuery != query) {
                 val originalResults = runCatching { tmdbSearch(query) }.getOrNull()
@@ -817,41 +893,42 @@ class WyzieSearchRepository(
         }
     }
 
-    private fun cinemetaSearchMedia(query: String): List<WyzieTmdbResult> {
+    private suspend fun cinemetaSearchMedia(query: String): List<WyzieTmdbResult> = coroutineScope {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val results = mutableListOf<WyzieTmdbResult>()
-        listOf("series" to "tv", "movie" to "movie").forEach { (catalogType, mediaType) ->
-            val url = "$cinemetaBase/catalog/$catalogType/top/search=$encoded.json"
-            try {
-                val req = Request.Builder().url(url).build()
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@forEach
-                    val body = resp.body?.string() ?: return@forEach
-                    val parsed = json.decodeFromString<CinemetaSearchResponse>(body)
-                    parsed.metas.take(10).forEach { meta ->
-                        val numericId = meta.id.removePrefix("tt").toIntOrNull() ?: meta.id.hashCode()
-                        val ttId = meta.id.takeIf { it.startsWith("tt") } ?: meta.imdbId
-                        if (ttId != null) {
-                            idToTtCache[numericId] = ttId
-                        }
-                        results.add(
-                            WyzieTmdbResult(
-                                id = numericId,
-                                mediaType = mediaType,
-                                title = meta.name,
-                                releaseYear = meta.releaseInfo?.take(4),
-                                poster = meta.poster,
-                                backdrop = meta.background,
-                                overview = meta.description ?: meta.overview,
-                                imdbId = ttId
+        listOf("series" to "tv", "movie" to "movie").map { (catalogType, mediaType) ->
+            async(Dispatchers.IO) {
+                val url = "$cinemetaBase/catalog/$catalogType/top/search=$encoded.json"
+                val batch = mutableListOf<WyzieTmdbResult>()
+                try {
+                    val req = Request.Builder().url(url).build()
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use
+                        val body = resp.body?.string() ?: return@use
+                        val parsed = json.decodeFromString<CinemetaSearchResponse>(body)
+                        parsed.metas.take(10).forEach { meta ->
+                            val numericId = meta.id.removePrefix("tt").toIntOrNull() ?: meta.id.hashCode()
+                            val ttId = meta.id.takeIf { it.startsWith("tt") } ?: meta.imdbId
+                            if (ttId != null) {
+                                idToTtCache[numericId] = ttId
+                            }
+                            batch.add(
+                                WyzieTmdbResult(
+                                    id = numericId,
+                                    mediaType = mediaType,
+                                    title = meta.name,
+                                    releaseYear = meta.releaseInfo?.take(4),
+                                    poster = meta.poster,
+                                    backdrop = meta.background,
+                                    overview = meta.description ?: meta.overview,
+                                    imdbId = ttId
+                                )
                             )
-                        )
+                        }
                     }
-                }
-            } catch (_: Exception) {}
-        }
-        // Deduplicate and keep all results across both series and movies
-        return results.distinctBy { it.id to it.mediaType }
+                } catch (_: Exception) {}
+                batch
+            }
+        }.awaitAll().flatten().distinctBy { it.id to it.mediaType }
     }
 
     suspend fun getTvShowDetails(id: Int): Result<WyzieTvShowDetails> = withContext(Dispatchers.IO) {

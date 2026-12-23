@@ -1766,7 +1766,7 @@ class PlayerViewModel(
     }
 
     mediaSearchJob = viewModelScope.launch {
-      delay(300) // Debounce
+      delay(180) // Debounce
       _isSearchingMedia.value = true
       wyzieRepository.searchMedia(query)
         .onSuccess { results ->
@@ -1855,13 +1855,26 @@ class PlayerViewModel(
   }
 
   // --- Subtitle Search ---
+  private var subtitleSearchJob: Job? = null
+
   fun searchSubtitles(query: String, season: Int? = null, episode: Int? = null, year: String? = null) {
+     subtitleSearchJob?.cancel()
      val generation = ++subtitleSearchGeneration
      // Never leave the previous query's tracks on screen while this one runs.
      _wyzieSearchResults.value = emptyList()
-     viewModelScope.launch {
+     subtitleSearchJob = viewModelScope.launch {
          _isSearchingSub.value = true
-         wyzieRepository.search(query, season, episode, year)
+         wyzieRepository.search(
+             query = query,
+             season = season,
+             episode = episode,
+             year = year,
+             onPartialResults = { partial ->
+                 if (generation == subtitleSearchGeneration && partial.isNotEmpty()) {
+                     _wyzieSearchResults.value = partial
+                 }
+             },
+         )
              .onSuccess { results ->
                  // A slower earlier search must not overwrite a newer query's results.
                  if (generation == subtitleSearchGeneration) _wyzieSearchResults.value = results
