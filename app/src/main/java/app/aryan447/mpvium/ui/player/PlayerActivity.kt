@@ -1254,6 +1254,7 @@ class PlayerActivity :
     startBackgroundPlayback()
     viewModel.clearABLoop()
     viewModel.setMediaTitle(fileName, uri.path ?: uri.toString())
+    media3Player.applySubtitleStyle()
     setOrientation()
     startPeriodicCheckpoint()
     lifecycleScope.launch(Dispatchers.IO) {
@@ -2256,9 +2257,9 @@ class PlayerActivity :
           isReady = true
         }
         val resumeSec = pendingResumePositionSec
-        if (resumeSec != null && resumeSec >= 5 && mpvInitialized && !player.isExiting) {
+        if (resumeSec != null && resumeSec >= 1 && mpvInitialized && !player.isExiting) {
           val livePos = runCatching { MpvPlayer.mpv.getPropertyDouble("time-pos") }.getOrNull() ?: 0.0
-          if (livePos < 3.0) {
+          if (livePos < (resumeSec - 2).coerceAtLeast(1).toDouble() && livePos < 3.0) {
             runCatching {
               MpvPlayer.mpv.command("seek", resumeSec.toString(), "absolute+exact")
             }.onFailure {
@@ -2766,7 +2767,8 @@ class PlayerActivity :
    */
   private fun captureLivePositionSeconds(): Int {
     val livePos = if (isMedia3Engine) {
-      Media3PlayerHolder.current?.precisePositionSeconds?.value?.toInt()
+      Media3PlayerHolder.current?.currentPositionSeconds()
+        ?: Media3PlayerHolder.current?.precisePositionSeconds?.value?.toInt()
     } else if (MpvPlayer.isReady) {
       runCatching {
         MpvPlayer.mpv.getPropertyDouble("time-pos")?.toInt()
@@ -2799,7 +2801,7 @@ class PlayerActivity :
     // Snapshot live playback values on the main thread before launching IO work
     val rawSnapshotPos = captureLivePositionSeconds()
     val pendingResume = pendingResumePositionSec
-    val snapshotPos = if (pendingResume != null && pendingResume >= 5 && rawSnapshotPos < 3) {
+    val snapshotPos = if (pendingResume != null && pendingResume >= 1 && rawSnapshotPos < 3 && rawSnapshotPos < pendingResume) {
       pendingResume
     } else {
       rawSnapshotPos

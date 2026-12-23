@@ -101,7 +101,10 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
           valueText = (subScale ?: preferences.subScale.get()).toFixed(2).toString(),
           onChange = {
             if (preferences.subtitleScope.get() == SubtitleScope.PER_TITLE) {
-              val mediaTitle = MpvPlayer.mpv.getPropertyString("media-title") ?: ""
+              val mediaTitle = MpvPlayer.mpv.getPropertyString("force-media-title")
+                ?.takeIf { it.isNotBlank() }
+                ?: MpvPlayer.mpv.getPropertyString("media-title")
+                ?: ""
               val path = MpvPlayer.mpv.getPropertyString("path")
               val key = subtitleProfileRepository.resolveKey(mediaTitle, path)
               val currentPos = MpvPlayer.mpv.getPropertyInt("sub-pos") ?: preferences.subPos.get()
@@ -128,7 +131,10 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
           valueText = (subPos ?: preferences.subPos.get()).toString(),
           onChange = {
             if (preferences.subtitleScope.get() == SubtitleScope.PER_TITLE) {
-              val mediaTitle = MpvPlayer.mpv.getPropertyString("media-title") ?: ""
+              val mediaTitle = MpvPlayer.mpv.getPropertyString("force-media-title")
+                ?.takeIf { it.isNotBlank() }
+                ?: MpvPlayer.mpv.getPropertyString("media-title")
+                ?: ""
               val path = MpvPlayer.mpv.getPropertyString("path")
               val key = subtitleProfileRepository.resolveKey(mediaTitle, path)
               val currentScale = MpvPlayer.mpv.getPropertyFloat("sub-scale") ?: preferences.subScale.get()
@@ -165,7 +171,10 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
           TextButton(
             onClick = {
               if (preferences.subtitleScope.get() == SubtitleScope.PER_TITLE) {
-                val mediaTitle = MpvPlayer.mpv.getPropertyString("media-title") ?: ""
+                val mediaTitle = MpvPlayer.mpv.getPropertyString("force-media-title")
+                  ?.takeIf { it.isNotBlank() }
+                  ?: MpvPlayer.mpv.getPropertyString("media-title")
+                  ?: ""
                 val path = MpvPlayer.mpv.getPropertyString("path")
                 val key = subtitleProfileRepository.resolveKey(mediaTitle, path)
                 coroutineScope.launch(Dispatchers.IO) {

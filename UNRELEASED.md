@@ -74,10 +74,13 @@
 - Added Media3 pipe (`|`) URL parameter parsing for HTTP headers (`Cookie`, `Referer`, `Origin`, `User-Agent`) and ClearKey DRM (`drmScheme=clearkey&drmLicense=<KID>:<KEY>`), automatically routing pipe-parameter streams to Media3.
 - Added an in-player video quality selector button and resolution picker (Auto, 1080p, 720p, 540p, etc.) in Media3 controls for multi-quality `.m3u8` and `.mpd` streams.
 - Added **Show title logo in player** setting under Settings → Player (off by default) to replace the player title text with the show or movie's official logo.
+- Added **Home page font** in Settings → Appearance → Home to pick any custom font from your subtitle fonts directory (with live font previews in the picker).
 - The **Glass** theme's bottom navigation, side rail, and selection bar now bend, softly blur, and enrich the content scrolling behind them, settings cards and tiles refract the theme glow, and the Modern player's pills and action shortcuts become clear glass, all with a bright rim light and soft shadow (Android 12+; edge refraction on Android 13+).
 
 ### Changed
 
+- Defaulted **Subtitle scope** to **Global** and **Persist subtitle position** to on so moved or resized subtitles are remembered across videos and restarts, and applied saved subtitle scale and vertical position on Media3 as well.
+- Defaulted **Save position every** to **15 s** and **Time-aware resume rewind** to off so videos resume from the exact timestamp where you left off.
 - Rounded the **Lumen** seekbar ends and switched its vertical bar thumb to a circular dot so there is no flat edge at the end of the track.
 - Removed button backgrounds and borders around the **Lumen** layout's top-bar buttons (Back, Lock, PiP), skip buttons (Replay 10s, Forward 10s), and speed label for a cleaner bare-icon look while keeping the floating dock and morphing Play/Pause button.
 - Serialized seek dispatches and added a post-seek settle guard in **Lumen** (using `seekToAndResume` on release and skipping redundant pause/unpause on taps) for smoother scrubbing and seeking.
@@ -103,6 +106,7 @@
 
 ### Fixed
 
+- Fixed per-title subtitle slider saves using the embedded `media-title` instead of `force-media-title`, and protected short saved resume positions (1–4 s) from being dropped on Media3/MPV startup or lag behind the poll loop on quit.
 - Fixed short swipe-to-seek gestures (≤ 15 s, such as `1:00:00 → 1:00:03`) snapping back to the starting keyframe on long-GOP **HEVC** and **DS4K** videos by using exact seeking for short swipes, skipping intermediate keyframe previews during short swipes, and using directional sync (`NEXT_SYNC` / `PREVIOUS_SYNC`) for longer keyframe seeks on Media3.
 - Fixed videos forgetting where you left off and restarting from `0:00` by loading the saved position before starting Media3/ExoPlayer, issuing an exact seek with retry on `PLAYBACK_RESTART` for libmpv, preserving the saved spot during HEVC hardware handoff on MediaTek devices, and serializing checkpoint saves so exit/stop races cannot overwrite a saved position.
 - Fixed videos staying paused after releasing the seekbar drag (or cancelling a drag) in Modern, Zen, and Lumen layouts.

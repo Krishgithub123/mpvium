@@ -43,18 +43,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import app.aryan447.mpvium.ui.utils.LocalIsTv
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.aryan447.mpvium.R
 import app.aryan447.mpvium.preferences.AppearancePreferences
@@ -62,6 +70,7 @@ import app.aryan447.mpvium.preferences.BottomNavLabels
 import app.aryan447.mpvium.preferences.HomeSection
 import app.aryan447.mpvium.preferences.BrowserPreferences
 import app.aryan447.mpvium.preferences.GesturePreferences
+import app.aryan447.mpvium.preferences.SubtitlesPreferences
 import app.aryan447.mpvium.preferences.preference.collectAsState
 import app.aryan447.mpvium.presentation.Screen
 import app.aryan447.mpvium.presentation.components.ExpressiveChoiceRow
@@ -72,8 +81,16 @@ import app.aryan447.mpvium.ui.theme.AppTheme
 import app.aryan447.mpvium.ui.theme.DarkMode
 import app.aryan447.mpvium.ui.theme.spacing
 import app.aryan447.mpvium.ui.utils.LocalBackStack
+import app.aryan447.mpvium.utils.media.CustomFontEntry
+import app.aryan447.mpvium.utils.media.copyFontsFromDirectory
+import app.aryan447.mpvium.utils.media.createFontFamilyFromFile
+import app.aryan447.mpvium.utils.media.loadCustomFontEntries
+import com.github.k1rakishou.fsaf.FileManager
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import me.zhanghai.compose.preference.Preference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
 import org.koin.compose.koinInject
@@ -87,7 +104,30 @@ object AppearancePreferencesScreen : Screen {
         val preferences = koinInject<AppearancePreferences>()
         val browserPreferences = koinInject<BrowserPreferences>()
         val gesturePreferences = koinInject<GesturePreferences>()
+        val subtitlesPreferences = koinInject<SubtitlesPreferences>()
+        val fileManager = koinInject<FileManager>()
+        val context = LocalContext.current
         val systemDarkTheme = isSystemInDarkTheme()
+        val fontsFolder by subtitlesPreferences.fontsFolder.collectAsState()
+        val homeFont by preferences.homeFont.collectAsState()
+        var customFontEntries by remember { mutableStateOf<List<CustomFontEntry>>(emptyList()) }
+        var fontFamiliesByName by remember { mutableStateOf<Map<String, FontFamily>>(emptyMap()) }
+        LaunchedEffect(fontsFolder) {
+            var entries = loadCustomFontEntries(context)
+            if (entries.isEmpty() && fontsFolder.isNotBlank()) {
+                withContext(Dispatchers.IO) {
+                    copyFontsFromDirectory(context, fileManager, fontsFolder)
+                }
+                entries = loadCustomFontEntries(context)
+            }
+            val loadedFamilies = withContext(Dispatchers.IO) {
+                entries.mapNotNull { entry ->
+                    createFontFamilyFromFile(entry.file)?.let { entry.familyName to it }
+                }.toMap()
+            }
+            customFontEntries = entries
+            fontFamiliesByName = loadedFamilies
+        }
 
         val darkMode by preferences.darkMode.collectAsState()
         val darkModeLabels = DarkMode.entries.associateWith { stringResource(it.titleRes) }
@@ -154,6 +194,7 @@ object AppearancePreferencesScreen : Screen {
                 "appearance.spoiler_free_show_mode" to 5,
                 "appearance.motion_preview" to 5,
                 "appearance.show_featured_hero" to 7,
+                "appearance.home_font" to 7,
                 "appearance.home_sections" to 7,
             ),
         )
@@ -679,7 +720,7 @@ object AppearancePreferencesScreen : Screen {
                     item {
                         PreferenceSectionHeader(
                             title = stringResource(id = R.string.pref_appearance_category_home),
-                            count = HomeSection.entries.size,
+                            count = HomeSection.entries.size + 1,
                         )
                     }
 
@@ -691,6 +732,60 @@ object AppearancePreferencesScreen : Screen {
                                 isCard = true,
                             ),
                         ) {
+                            val defaultFontLabel = stringResource(id = R.string.pref_appearance_home_font_default)
+                            val fontOptions = remember(customFontEntries) {
+                                listOf("") + customFontEntries.map { it.familyName }
+                            }
+                            if (customFontEntries.isEmpty()) {
+                                Preference(
+                                    title = { Text(text = stringResource(id = R.string.pref_appearance_home_font_title)) },
+                                    summary = {
+                                        Text(
+                                            text = stringResource(id = R.string.pref_appearance_home_font_empty_summary),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    icon = { PreferenceRowIcon(icon = Icons.Outlined.TextFields) },
+                                    onClick = { backstack.add(SubtitlesPreferencesScreen) },
+                                    modifier = Modifier
+                                        .settingsHighlightTarget(highlightState, "appearance.home_font")
+                                        .preferenceItemFocusHighlight(),
+                                )
+                            } else {
+                                ExpressiveListPreference(
+                                    value = if (homeFont in fontOptions) homeFont else "",
+                                    onValueChange = preferences.homeFont::set,
+                                    values = fontOptions,
+                                    valueToText = { familyName ->
+                                        val label = familyName.ifBlank { defaultFontLabel }
+                                        val previewFont = fontFamiliesByName[familyName]
+                                        buildAnnotatedString {
+                                            if (previewFont != null) {
+                                                withStyle(SpanStyle(fontFamily = previewFont)) {
+                                                    append(label)
+                                                }
+                                            } else {
+                                                append(label)
+                                            }
+                                        }
+                                    },
+                                    title = { Text(text = stringResource(id = R.string.pref_appearance_home_font_title)) },
+                                    summary = {
+                                        val displayLabel = homeFont
+                                            .takeIf { it.isNotBlank() && it in fontOptions }
+                                            ?: defaultFontLabel
+                                        val previewFont = fontFamiliesByName[homeFont]
+                                        Text(
+                                            text = displayLabel,
+                                            fontFamily = previewFont,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    icon = { PreferenceRowIcon(icon = Icons.Outlined.TextFields) },
+                                    modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.home_font"),
+                                )
+                            }
+                            PreferenceDivider()
                             Text(
                                 text = stringResource(id = R.string.pref_appearance_home_sections_summary),
                                 style = MaterialTheme.typography.bodyMedium,

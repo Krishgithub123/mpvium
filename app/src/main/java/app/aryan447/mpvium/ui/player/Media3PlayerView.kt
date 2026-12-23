@@ -486,8 +486,16 @@ class Media3PlayerView @JvmOverloads constructor(
         typeface,
       ),
     )
-    subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, (fontSize * 0.45f).coerceIn(12f, 42f))
+    val subScale = subtitlesPreferences.subScale.get().coerceIn(0.25f, 5f)
+    val subPos = subtitlesPreferences.subPos.get().coerceIn(0, 150)
+    val bottomPaddingFraction = ((100 - subPos) / 100f * 0.82f + 0.08f).coerceIn(0.02f, 0.90f)
+    subtitleView.setBottomPaddingFraction(bottomPaddingFraction)
+    subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, (fontSize * 0.45f * subScale).coerceIn(8f, 64f))
   }
+
+  /** Reads the live ExoPlayer position directly so quit/pause saves never lag behind the poll loop. */
+  fun currentPositionSeconds(): Int? =
+    exoPlayer?.currentPosition?.coerceAtLeast(0L)?.let { (it / 1000L).toInt() }
 
   fun release() {
     positionPollJob?.cancel()
