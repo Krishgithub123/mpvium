@@ -138,6 +138,8 @@ private const val CM_PER_DP = 2.54f / 160f
  * exact-end behaviour.
  */
 private const val SWIPE_SEEK_EOF_GUARD_SECONDS = 1f
+/** Swipes within this range use exact seeking so long-GOP HEVC/DS4K files never snap back to the start keyframe. */
+private const val SMALL_SWIPE_EXACT_SECONDS = 15
 
 /**
  * Maps a signed drag to a seek offset in seconds.
@@ -466,10 +468,14 @@ fun GestureHandler(
     if (trackpadScrollSeq == 0 || !trackpadSeekActive) return@LaunchedEffect
     delay(280L)
     val target = trackpadLastClampedPos.roundToInt()
-    if (!trackpadWasPaused) {
-      viewModel.seekToAndResume(target, exact = false, forceKeyframe = true)
+    val deltaSec = target - trackpadSeekBasePos.roundToInt()
+    val isSmallSwipe = abs(deltaSec) <= SMALL_SWIPE_EXACT_SECONDS
+    if (deltaSec == 0) {
+      if (!trackpadWasPaused) viewModel.unpause()
+    } else if (!trackpadWasPaused) {
+      viewModel.seekToAndResume(target, exact = isSmallSwipe, forceKeyframe = !isSmallSwipe)
     } else {
-      viewModel.seekTo(target, isScrubbing = false, exact = false, forceKeyframe = true)
+      viewModel.seekTo(target, isScrubbing = false, exact = isSmallSwipe, forceKeyframe = !isSmallSwipe)
     }
     trackpadSeekActive = false
     trackpadSeekDeltaSeconds = 0f
@@ -1893,12 +1899,13 @@ fun GestureHandler(
                     val currentPos = previewSecond
                     val seekDelta = previewSecond - initialVideoPosition.roundToInt()
 
-                    // Dispatch gently throttled keyframe preview seeks during
-                    // longer drags; quick flicks (<160ms) skip straight to one
-                    // keyframe seek on release. Serialized on seekDispatcher so
-                    // seeks never race out of order or overload MediaTek decoders.
+                    // Only dispatch throttled keyframe preview seeks once the drag
+                    // moves past SMALL_SWIPE_EXACT_SECONDS so short swipes (e.g. +3s)
+                    // on long-GOP HEVC/DS4K videos never yank playback backward to
+                    // the starting keyframe mid-drag.
                     val nowUptime = android.os.SystemClock.uptimeMillis()
-                    if (previewSecond != lastDispatchedScrubSec &&
+                    if (abs(seekDelta) > SMALL_SWIPE_EXACT_SECONDS &&
+                      previewSecond != lastDispatchedScrubSec &&
                       nowUptime - lastScrubDispatchMs >= 160L
                     ) {
                       lastDispatchedScrubSec = previewSecond
@@ -1939,15 +1946,23 @@ fun GestureHandler(
             }
           } while (event.changes.any { it.pressed })
 
-          // Apply the final seek when gesture ends. Always use keyframe seeking
-          // for swipe-to-seek so it stays instant (including on MediaTek decoders)
-          // even when Precise seeking is enabled for seekbar taps and exact jumps.
+          // Apply the final seek when gesture ends.
+          // Short swipes (<=15s) use exact seeking so long-GOP HEVC/DS4K videos
+          // land at the requested second instead of snapping back to the starting
+          // keyframe. Longer swipes keep fast keyframe seeking (instant even on
+          // MediaTek decoders and when Precise seeking is enabled).
           if (hasStartedSeeking) {
             val target = lastClampedPosition.roundToInt()
-            if (!wasPlayerAlreadyPaused) {
-              viewModel.seekToAndResume(target, exact = false, forceKeyframe = true)
+            val deltaSec = target - initialVideoPosition.roundToInt()
+            val isSmallSwipe = abs(deltaSec) <= SMALL_SWIPE_EXACT_SECONDS
+            if (deltaSec == 0) {
+              if (!wasPlayerAlreadyPaused) {
+                viewModel.unpause()
+              }
+            } else if (!wasPlayerAlreadyPaused) {
+              viewModel.seekToAndResume(target, exact = isSmallSwipe, forceKeyframe = !isSmallSwipe)
             } else {
-              viewModel.seekTo(target, isScrubbing = false, exact = false, forceKeyframe = true)
+              viewModel.seekTo(target, isScrubbing = false, exact = isSmallSwipe, forceKeyframe = !isSmallSwipe)
             }
             viewModel.playerUpdate.update { PlayerUpdates.None }
             viewModel.hideSeekBar()

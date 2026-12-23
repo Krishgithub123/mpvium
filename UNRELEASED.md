@@ -103,6 +103,7 @@
 
 ### Fixed
 
+- Fixed short swipe-to-seek gestures (≤ 15 s, such as `1:00:00 → 1:00:03`) snapping back to the starting keyframe on long-GOP **HEVC** and **DS4K** videos by using exact seeking for short swipes, skipping intermediate keyframe previews during short swipes, and using directional sync (`NEXT_SYNC` / `PREVIOUS_SYNC`) for longer keyframe seeks on Media3.
 - Fixed videos forgetting where you left off and restarting from `0:00` by loading the saved position before starting Media3/ExoPlayer, issuing an exact seek with retry on `PLAYBACK_RESTART` for libmpv, preserving the saved spot during HEVC hardware handoff on MediaTek devices, and serializing checkpoint saves so exit/stop races cannot overwrite a saved position.
 - Fixed videos staying paused after releasing the seekbar drag (or cancelling a drag) in Modern, Zen, and Lumen layouts.
 - Holding visible subtitles now reliably enters subtitle drag mode across letterboxed, cropped, and zoomed videos (accounting for multi-line text above the baseline, margins, and small thumb jitter) instead of accidentally activating 2× playback speed.

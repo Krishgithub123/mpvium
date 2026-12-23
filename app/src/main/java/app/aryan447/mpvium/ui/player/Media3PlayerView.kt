@@ -388,7 +388,14 @@ class Media3PlayerView @JvmOverloads constructor(
       targetMs
     }
     lastSeekTargetMs = clampedMs
-    player.setSeekParameters(if (exact) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
+    val seekParams = when {
+      exact -> SeekParameters.EXACT
+      durationMs != C.TIME_UNSET && clampedMs >= (durationMs - 2000L).coerceAtLeast(0L) -> SeekParameters.CLOSEST_SYNC
+      clampedMs > player.currentPosition -> SeekParameters.NEXT_SYNC
+      clampedMs < player.currentPosition -> SeekParameters.PREVIOUS_SYNC
+      else -> SeekParameters.CLOSEST_SYNC
+    }
+    player.setSeekParameters(seekParams)
     player.seekTo(clampedMs)
     _precisePositionSeconds.value = clampedMs / 1000f
     _positionSeconds.value = (clampedMs / 1000L).toInt()
