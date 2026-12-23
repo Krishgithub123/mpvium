@@ -101,10 +101,15 @@ import `is`.xyz.mpv.propFlow
  * double-tap to reset them. Kept deliberately tight so holds and double-taps
  * elsewhere don't get hijacked.
  */
-private const val SubtitleTouchToleranceFraction = 0.075f
+private const val SubtitleTouchToleranceAboveFraction = 0.16f
+private const val SubtitleTouchToleranceBelowFraction = 0.08f
 
 /** Minimum touch slop for the subtitle band so small videos stay usable. */
-private const val SubtitleTouchMinSlopPx = 48f
+private const val SubtitleTouchMinSlopAbovePx = 88f
+private const val SubtitleTouchMinSlopBelowPx = 56f
+
+/** Slightly forgiving jitter threshold (px) for press-and-hold subtitle detection. */
+private const val HoldLongPressMaxJitterPx = 18f
 
 /**
  * Seek distance for a swipe across the full width of the touch area when
@@ -205,14 +210,58 @@ private fun currentVideoAspect(): Double? {
   return if (rotate % 180 == 90) 1.0 / aspect else aspect
 }
 
+/**
+ * Effective vertical rect (top offset, height in px) used by mpv for subtitle
+ * positioning. When `sub-use-margins` is enabled (mpv's default when scaling
+ * subtitles by window), subtitles map across the full container including
+ * letterbox bars; otherwise they track the rendered video frame (accounting for
+ * fit/crop/zoom).
+ */
+private fun subtitleBandTopAndHeight(
+  containerWidth: Float,
+  containerHeight: Float,
+  videoAspect: Double?,
+  useMargins: Boolean,
+  panscan: Float = 0f,
+  videoZoom: Float = 0f,
+): Pair<Float, Float> {
+  if (useMargins || containerWidth <= 0f || containerHeight <= 0f || videoAspect == null || videoAspect <= 0.0) {
+    return 0f to containerHeight
+  }
+  val (fitTop, fitHeight) = videoRectTopAndHeight(containerWidth, containerHeight, videoAspect)
+  val zoomScale = 2.0.pow(videoZoom.toDouble()).toFloat()
+  val panscanHeight = fitHeight + (containerHeight - fitHeight) * panscan.coerceIn(0f, 1f)
+  val effectiveHeight = (panscanHeight * zoomScale).coerceAtMost(containerHeight)
+  val effectiveTop = if (effectiveHeight >= containerHeight) 0f else (containerHeight - effectiveHeight) / 2f
+  return effectiveTop to effectiveHeight
+}
+
+private fun readSubtitleLayoutState(): Triple<Boolean, Float, Float> {
+  val mpv = MpvPlayer.mpvOrNull
+  val useMargins = mpv?.getPropertyString("sub-use-margins") != "no"
+  val panscan = mpv?.getPropertyFloat("panscan") ?: 0f
+  val videoZoom = mpv?.getPropertyFloat("video-zoom") ?: 0f
+  return Triple(useMargins, panscan, videoZoom)
+}
+
 private fun subtitleYInContainer(
   containerWidth: Float,
   containerHeight: Float,
   videoAspect: Double?,
   currentSubPos: Int,
+  useMargins: Boolean = false,
+  panscan: Float = 0f,
+  videoZoom: Float = 0f,
 ): Float {
-  val (top, videoHeight) = videoRectTopAndHeight(containerWidth, containerHeight, videoAspect)
-  return top + (currentSubPos.coerceIn(0, 110) / 100f) * videoHeight
+  val (top, bandHeight) = subtitleBandTopAndHeight(
+    containerWidth,
+    containerHeight,
+    videoAspect,
+    useMargins,
+    panscan,
+    videoZoom,
+  )
+  return top + (currentSubPos.coerceIn(0, 110) / 100f) * bandHeight
 }
 
 private fun isSubtitleTouch(
@@ -221,13 +270,33 @@ private fun isSubtitleTouch(
   containerHeight: Float,
   videoAspect: Double?,
   currentSubPos: Int,
+  useMargins: Boolean = false,
+  panscan: Float = 0f,
+  videoZoom: Float = 0f,
 ): Boolean {
   if (containerHeight <= 0f) return false
-  val (_, videoHeight) = videoRectTopAndHeight(containerWidth, containerHeight, videoAspect)
-  val tolerance = (videoHeight * SubtitleTouchToleranceFraction).coerceAtLeast(SubtitleTouchMinSlopPx)
-  return kotlin.math.abs(
-    y - subtitleYInContainer(containerWidth, containerHeight, videoAspect, currentSubPos),
-  ) <= tolerance
+  val (_, bandHeight) = subtitleBandTopAndHeight(
+    containerWidth,
+    containerHeight,
+    videoAspect,
+    useMargins,
+    panscan,
+    videoZoom,
+  )
+  val subY = subtitleYInContainer(
+    containerWidth,
+    containerHeight,
+    videoAspect,
+    currentSubPos,
+    useMargins,
+    panscan,
+    videoZoom,
+  )
+  // Subtitles grow upward from the bottom baseline, so give more room above subY
+  // to reliably capture multi-line subtitle holds instead of triggering 2x speed.
+  val tolAbove = (bandHeight * SubtitleTouchToleranceAboveFraction).coerceAtLeast(SubtitleTouchMinSlopAbovePx)
+  val tolBelow = (bandHeight * SubtitleTouchToleranceBelowFraction).coerceAtLeast(SubtitleTouchMinSlopBelowPx)
+  return y in (subY - tolAbove)..(subY + tolBelow)
 }
 
 /**
@@ -235,8 +304,8 @@ private fun isSubtitleTouch(
  * band stays deliberately tight for hold-to-drag and position reset; two
  * fingers need a little more room to land comfortably around the text.
  */
-private const val SubtitleScaleTouchToleranceFraction = 0.12f
-private const val SubtitleScaleTouchMinSlopPx = 64f
+private const val SubtitleScaleTouchToleranceFraction = 0.14f
+private const val SubtitleScaleTouchMinSlopPx = 72f
 
 /** Limits for the pinch-driven subtitle scale factor. */
 private const val SubtitleScaleMin = 0.25f
@@ -264,12 +333,22 @@ private fun isSubtitleScaleTouch(
   containerHeight: Float,
   videoAspect: Double?,
   currentSubPos: Int,
+  useMargins: Boolean = false,
+  panscan: Float = 0f,
+  videoZoom: Float = 0f,
 ): Boolean {
   if (containerHeight <= 0f) return false
-  val (_, videoHeight) = videoRectTopAndHeight(containerWidth, containerHeight, videoAspect)
-  val tolerance = (videoHeight * SubtitleScaleTouchToleranceFraction).coerceAtLeast(SubtitleScaleTouchMinSlopPx)
+  val (_, bandHeight) = subtitleBandTopAndHeight(
+    containerWidth,
+    containerHeight,
+    videoAspect,
+    useMargins,
+    panscan,
+    videoZoom,
+  )
+  val tolerance = (bandHeight * SubtitleScaleTouchToleranceFraction).coerceAtLeast(SubtitleScaleTouchMinSlopPx)
   return kotlin.math.abs(
-    y - subtitleYInContainer(containerWidth, containerHeight, videoAspect, currentSubPos),
+    y - subtitleYInContainer(containerWidth, containerHeight, videoAspect, currentSubPos, useMargins, panscan, videoZoom),
   ) <= tolerance
 }
 
@@ -516,8 +595,28 @@ fun GestureHandler(
 
                 val currentSubPos = MpvPlayer.mpvOrNull?.getPropertyInt("sub-pos") ?: 100
                 val videoAspect = currentVideoAspect()
-                val isSubTap = isSubtitleTouch(downPosition.y, size.width.toFloat(), size.height.toFloat(), videoAspect, currentSubPos)
-                val isPrevSubTap = isSubtitleTouch(lastTapPosition.y, size.width.toFloat(), size.height.toFloat(), videoAspect, currentSubPos)
+                val (useMargins, panscan, videoZoom) = readSubtitleLayoutState()
+                val hasVisibleSubs = hasVisibleSubtitleTrack()
+                val isSubTap = hasVisibleSubs && isSubtitleTouch(
+                  downPosition.y,
+                  size.width.toFloat(),
+                  size.height.toFloat(),
+                  videoAspect,
+                  currentSubPos,
+                  useMargins,
+                  panscan,
+                  videoZoom,
+                )
+                val isPrevSubTap = hasVisibleSubs && isSubtitleTouch(
+                  lastTapPosition.y,
+                  size.width.toFloat(),
+                  size.height.toFloat(),
+                  videoAspect,
+                  currentSubPos,
+                  useMargins,
+                  panscan,
+                  videoZoom,
+                )
                 val isDoubleTapOnSubtitle = isSubTap && isPrevSubTap && positionChange < 150f
 
                 // Check if this is a valid double-tap
@@ -693,17 +792,35 @@ fun GestureHandler(
           val gestureAreaHeight = size.height.toFloat()
           val gestureAreaWidth = size.width.toFloat()
           val gestureVideoAspect = currentVideoAspect()
+          val (gestureUseMargins, gesturePanscan, gestureVideoZoom) = readSubtitleLayoutState()
+          var latestPointerPosition = startPosition
           val longPressDelay = 500L
           var longPressJob = coroutineScope.launch {
             delay(longPressDelay)
             if (longPressTriggered) return@launch
             val distance = sqrt(
-              (down.position.x - startPosition.x) * (down.position.x - startPosition.x) +
-              (down.position.y - startPosition.y) * (down.position.y - startPosition.y)
+              (latestPointerPosition.x - startPosition.x) * (latestPointerPosition.x - startPosition.x) +
+              (latestPointerPosition.y - startPosition.y) * (latestPointerPosition.y - startPosition.y)
             )
             val currentSubPos = MpvPlayer.mpvOrNull?.getPropertyInt("sub-pos") ?: subtitlesPreferences.subPos.get()
-            // Hold without moving in the subtitle band starts subtitle drag mode
-            if (!areControlsLocked && distance < 10f && isSubtitleTouch(startPosition.y, gestureAreaWidth, gestureAreaHeight, gestureVideoAspect, currentSubPos)) {
+            val hasVisibleSubs = hasVisibleSubtitleTrack()
+            // Hold without moving in the subtitle band starts subtitle drag mode.
+            // Uses a slightly more forgiving jitter threshold so a thumb resting on
+            // subtitles doesn't miss subtitle drag and accidentally trigger 2x speed.
+            if (!areControlsLocked &&
+              hasVisibleSubs &&
+              distance < HoldLongPressMaxJitterPx &&
+              isSubtitleTouch(
+                startPosition.y,
+                gestureAreaWidth,
+                gestureAreaHeight,
+                gestureVideoAspect,
+                currentSubPos,
+                gestureUseMargins,
+                gesturePanscan,
+                gestureVideoZoom,
+              )
+            ) {
               longPressTriggered = true
               isLongPressing = true
               longPressTriggeredDuringTouch = true
@@ -787,18 +904,23 @@ fun GestureHandler(
             if (pointerCount == 1) {
               event.changes.forEach { change ->
                 if (change.pressed) {
+                  latestPointerPosition = change.position
                   // Subtitle drag: the hold started in the subtitle band, so
                   // vertical movement repositions subtitles (drag up moves
                   // them up). Horizontal drift is ignored.
                   if (subtitleDragActive) {
-                    // Scale the drag against the video height (not the full
-                    // container) so subtitles track the finger 1:1.
-                    val (_, gestureVideoHeight) = videoRectTopAndHeight(
+                    // Scale the drag against the same band mpv positions subtitles
+                    // in (full container when sub-use-margins is on, else rendered
+                    // video rect) so subtitles track the finger 1:1.
+                    val (_, gestureBandHeight) = subtitleBandTopAndHeight(
                       gestureAreaWidth,
                       gestureAreaHeight,
                       gestureVideoAspect,
+                      gestureUseMargins,
+                      gesturePanscan,
+                      gestureVideoZoom,
                     )
-                    val dragOffset = (change.position.y - startPosition.y) / gestureVideoHeight * 100f
+                    val dragOffset = (change.position.y - startPosition.y) / gestureBandHeight * 100f
                     val newPos = (subtitleDragStartSubPos + dragOffset).roundToInt().coerceIn(0, 110)
                     if (newPos != lastSubtitlePos) {
                       lastSubtitlePos = newPos
@@ -1416,6 +1538,7 @@ fun GestureHandler(
                 // First frame with both fingers down: decide once whether
                 // this gesture targets subtitles or the video.
                 val currentSubPos = MpvPlayer.mpvOrNull?.getPropertyInt("sub-pos") ?: subtitlesPreferences.subPos.get()
+                val (scaleUseMargins, scalePanscan, scaleVideoZoom) = readSubtitleLayoutState()
                 val subtitleTouch = pinchToResizeSubtitles &&
                   hasVisibleSubtitleTrack() &&
                   isSubtitleScaleTouch(
@@ -1424,6 +1547,9 @@ fun GestureHandler(
                     size.height.toFloat(),
                     currentVideoAspect(),
                     currentSubPos,
+                    scaleUseMargins,
+                    scalePanscan,
+                    scaleVideoZoom,
                   )
                 subtitleMode = subtitleTouch
 

@@ -81,6 +81,7 @@
 
 ### Fixed
 
+- Holding visible subtitles now reliably enters subtitle drag mode across letterboxed, cropped, and zoomed videos (accounting for multi-line text above the baseline, margins, and small thumb jitter) instead of accidentally activating 2× playback speed.
 - Fixed the Back button in the Classic layout's portrait top bar expanding over the video and blocking taps on the seekbar, pause, and skip buttons.
 - Fixed playback position reverting to an older checkpoint when returning from background playback and immediately closing the player with the X button.
 - Fixed a ~1-second delay before subtitle track checkboxes ticked when toggling subtitles in the Subtitles sheet.
