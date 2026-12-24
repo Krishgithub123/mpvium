@@ -259,7 +259,7 @@ object PlayerControlsPreferencesScreen : Screen {
                     style = MaterialTheme.typography.titleMedium,
                   )
                   Text(
-                    text = "Lumen uses a fixed, balanced dock with a smooth timeline slider, morphing play/pause button, subtitles, audio, speed, aspect ratio, and more. Custom script buttons and appearance styles still apply.",
+                    text = "Lumen uses a balanced Material 3 floating dock with subtitles, audio, speed, aspect ratio, and more. Your seekbar style, chapter markers, volume/brightness slider styles, and custom script buttons all apply.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -433,6 +433,7 @@ object PlayerControlsPreferencesScreen : Screen {
               title = when {
                 isModernLayout -> "Seekbar Style (Modern)"
                 isZenLayout -> "Seekbar Style (Zen)"
+                isLumenLayout -> "Seekbar Style (Lumen)"
                 else -> "Seekbar Style"
               },
               count = SeekbarStyle.entries.size,
@@ -443,6 +444,7 @@ object PlayerControlsPreferencesScreen : Screen {
             val seekbarStyle by when {
               isModernLayout -> appearancePrefs.modernSeekbarStyle.collectAsState()
               isZenLayout -> appearancePrefs.zenSeekbarStyle.collectAsState()
+              isLumenLayout -> appearancePrefs.lumenSeekbarStyle.collectAsState()
               else -> appearancePrefs.seekbarStyle.collectAsState()
             }
             SliderStylePicker(
@@ -451,6 +453,7 @@ object PlayerControlsPreferencesScreen : Screen {
                 when {
                   isModernLayout -> appearancePrefs.modernSeekbarStyle.set(it)
                   isZenLayout -> appearancePrefs.zenSeekbarStyle.set(it)
+                  isLumenLayout -> appearancePrefs.lumenSeekbarStyle.set(it)
                   else -> appearancePrefs.seekbarStyle.set(it)
                 }
               },

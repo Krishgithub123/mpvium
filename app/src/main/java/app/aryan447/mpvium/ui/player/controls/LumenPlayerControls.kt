@@ -116,8 +116,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aryan447.mpvium.R
+import app.aryan447.mpvium.preferences.AppearancePreferences
 import app.aryan447.mpvium.preferences.CustomScriptButton
 import app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle
+import app.aryan447.mpvium.preferences.SeekbarStyle
+import app.aryan447.mpvium.preferences.preference.collectAsState
 import app.aryan447.mpvium.ui.components.IconTooltipBox
 import app.aryan447.mpvium.ui.player.Panels
 import app.aryan447.mpvium.ui.player.PlayerActivity
@@ -141,6 +144,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
+import org.koin.compose.koinInject
 
 /**
  * Lumen player layout: modern, minimalist Material 3 Expressive floating dock.
@@ -911,6 +915,8 @@ private fun LumenTimelineSection(
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
+  val appearancePreferences = koinInject<AppearancePreferences>()
+  val lumenSeekbarStyle by appearancePreferences.lumenSeekbarStyle.collectAsState()
   val safeDuration = duration.coerceAtLeast(1f)
   var isDragging by remember { mutableStateOf(false) }
   var dragPosition by remember { mutableFloatStateOf(position) }
@@ -926,7 +932,6 @@ private fun LumenTimelineSection(
   var settleTarget by remember { mutableFloatStateOf(Float.NaN) }
   var settleUntilMs by remember { mutableLongStateOf(0L) }
 
-  val latestDuration by rememberUpdatedState(duration)
   val latestPosition by rememberUpdatedState(position)
   val latestIsPaused by rememberUpdatedState(isPaused)
   val latestOnSeekStart by rememberUpdatedState(onSeekStart)
@@ -960,38 +965,7 @@ private fun LumenTimelineSection(
     }
   }
 
-  val sliderInteraction = remember { MutableInteractionSource() }
-  val isSliderFocused by sliderInteraction.collectIsFocusedAsState()
-  val sliderState = remember(safeDuration) {
-    SliderState(displayPos, 0, 0f..safeDuration)
-  }
-
-  fun finishDrag() {
-    if (!isDragging) return
-    val finalPos = dragPosition
-    val finalSec = finalPos.roundToInt()
-    val shouldResume = hasPausedForDrag && !wasPausedAtDragStart
-    isDragging = false
-    hasPausedForDrag = false
-    lastEmittedSecond = -1
-    settling = true
-    settleTarget = finalPos
-    settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
-    sliderState.value = finalPos.coerceIn(0f, safeDuration)
-    latestOnSeekFinish(finalSec, shouldResume)
-  }
-
-  // Safety net: if Material 3 Slider cancels/ends a drag without invoking
-  // onValueChangeFinished, still complete the seek and resume playback.
-  var prevSliderDragging by remember { mutableStateOf(false) }
-  LaunchedEffect(sliderState.isDragging) {
-    if (prevSliderDragging && !sliderState.isDragging && isDragging) {
-      finishDrag()
-    }
-    prevSliderDragging = sliderState.isDragging
-  }
-
-  LaunchedEffect(position, isDragging, settling, settleTarget, settleUntilMs, safeDuration) {
+  LaunchedEffect(position, isDragging, settling, settleTarget, settleUntilMs) {
     if (isDragging) return@LaunchedEffect
     if (settling && !settleTarget.isNaN()) {
       val now = android.os.SystemClock.uptimeMillis()
@@ -999,18 +973,17 @@ private fun LumenTimelineSection(
       if (arrived || now >= settleUntilMs) {
         settling = false
         settleTarget = Float.NaN
-        sliderState.value = position.coerceIn(0f, safeDuration)
       } else {
-        sliderState.value = settleTarget.coerceIn(0f, safeDuration)
         kotlinx.coroutines.delay(settleUntilMs - now)
-        settling = false
-        settleTarget = Float.NaN
-        sliderState.value = latestPosition.coerceIn(0f, safeDuration)
+        if (kotlin.math.abs(latestPosition - settleTarget) <= 1.5f || android.os.SystemClock.uptimeMillis() >= settleUntilMs) {
+          settling = false
+          settleTarget = Float.NaN
+        }
       }
-    } else {
-      sliderState.value = position.coerceIn(0f, safeDuration)
     }
   }
+
+  val effectiveTrackPosition = if (settling && !settleTarget.isNaN()) settleTarget else position
 
   val sliderContent: @Composable (Modifier) -> Unit = { sliderModifier ->
     BoxWithConstraints(
@@ -1018,7 +991,7 @@ private fun LumenTimelineSection(
         .systemGestureExclusion()
         .onSizeChanged { sliderWidthPx = it.width },
     ) {
-      val fraction = sliderState.coercedValueAsFraction.coerceIn(0f, 1f)
+      val fraction = if (duration > 0f) (displayPos / duration).coerceIn(0f, 1f) else 0f
 
       // Floating M3 scrub preview pill directly above the thumb while dragging
       AnimatedVisibility(
@@ -1066,176 +1039,79 @@ private fun LumenTimelineSection(
         }
       }
 
-      Slider(
-        state = sliderState,
-        onValueChange = { nextValue ->
-          val clamped = nextValue.coerceIn(0f, safeDuration)
-          if (!isDragging) {
-            isDragging = true
-            settling = false
-            settleTarget = Float.NaN
-            dragStartValue = clamped
+      ModernSeekbarTrack(
+        position = effectiveTrackPosition,
+        duration = duration,
+        chapters = chapters,
+        cacheRanges = cacheRanges,
+        isPaused = isPaused,
+        seekbarStyleOverride = lumenSeekbarStyle,
+        playedColorOverride = accentColor,
+        alwaysShowThumbDot = true,
+        onDragPositionChange = { nextPos ->
+          dragPosition = nextPos
+        },
+        onSeekingChanged = { seeking ->
+          if (seeking) {
+            if (!isDragging) {
+              isDragging = true
+              settling = false
+              settleTarget = Float.NaN
+              dragStartValue = latestPosition
+              hasPausedForDrag = false
+              wasPausedAtDragStart = latestIsPaused
+              lastEmittedSecond = -1
+              latestOnSeekStart()
+            }
+          } else if (isDragging) {
+            val shouldResume = hasPausedForDrag && !wasPausedAtDragStart
+            val finalPos = dragPosition
+            isDragging = false
             hasPausedForDrag = false
-            wasPausedAtDragStart = latestIsPaused
             lastEmittedSecond = -1
-            latestOnSeekStart()
-          }
-          // Only pause transiently once the finger actually scrubs away from the
-          // tap point so a plain seekbar tap doesn't trigger a redundant pause/resume.
-          if (!hasPausedForDrag && kotlin.math.abs(clamped - dragStartValue) >= 0.5f) {
-            hasPausedForDrag = true
-            latestOnTransientPause()
-          }
-          dragPosition = clamped
-          sliderState.value = clamped
-          val roundedSec = clamped.roundToInt()
-          if (hasPausedForDrag && roundedSec != lastEmittedSecond) {
-            lastEmittedSecond = roundedSec
-            latestOnSeekChange(roundedSec)
+            settling = true
+            settleTarget = finalPos
+            settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
+            latestOnSeekFinish(finalPos.roundToInt(), shouldResume)
           }
         },
-        onValueChangeFinished = { finishDrag() },
-        enabled = duration > 0f,
-        interactionSource = sliderInteraction,
+        onSeekTo = { target, isScrubbing ->
+          val clamped = target.coerceIn(0f, safeDuration)
+          dragPosition = clamped
+          if (isScrubbing) {
+            if (!isDragging) {
+              isDragging = true
+              settling = false
+              settleTarget = Float.NaN
+              dragStartValue = clamped
+              hasPausedForDrag = false
+              wasPausedAtDragStart = latestIsPaused
+              lastEmittedSecond = -1
+              latestOnSeekStart()
+            }
+            if (!hasPausedForDrag && kotlin.math.abs(clamped - dragStartValue) >= 0.5f) {
+              hasPausedForDrag = true
+              latestOnTransientPause()
+            }
+            val roundedSec = clamped.roundToInt()
+            if (hasPausedForDrag && roundedSec != lastEmittedSecond) {
+              lastEmittedSecond = roundedSec
+              latestOnSeekChange(roundedSec)
+            }
+          } else {
+            val shouldResume = if (isDragging) (hasPausedForDrag && !wasPausedAtDragStart) else !latestIsPaused
+            isDragging = false
+            hasPausedForDrag = false
+            lastEmittedSecond = -1
+            settling = true
+            settleTarget = clamped
+            settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
+            latestOnSeekFinish(clamped.roundToInt(), shouldResume)
+          }
+        },
         modifier = Modifier
           .fillMaxWidth()
-          .height(30.dp)
-          .then(
-            if (isSliderFocused) {
-              Modifier.border(BorderStroke(2.dp, accentColor.copy(alpha = 0.9f)), RoundedCornerShape(10.dp))
-            } else {
-              Modifier
-            },
-          )
-          .onKeyEvent { keyEvent ->
-            if (keyEvent.type == KeyEventType.KeyDown && latestDuration > 0f) {
-              val step = 10f
-              val base = if (settling && !settleTarget.isNaN()) settleTarget else latestPosition
-              when (keyEvent.key) {
-                Key.DirectionLeft -> {
-                  val target = (base - step).coerceAtLeast(0f)
-                  settling = true
-                  settleTarget = target
-                  settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
-                  sliderState.value = target
-                  latestOnSeekFinish(target.roundToInt(), !latestIsPaused)
-                  true
-                }
-                Key.DirectionRight -> {
-                  val target = (base + step).coerceAtMost(latestDuration)
-                  settling = true
-                  settleTarget = target
-                  settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
-                  sliderState.value = target
-                  latestOnSeekFinish(target.roundToInt(), !latestIsPaused)
-                  true
-                }
-                else -> false
-              }
-            } else {
-              false
-            }
-          },
-        thumb = {
-          val thumbSize by animateDpAsState(
-            targetValue = when {
-              isDragging -> 18.dp
-              isSliderFocused -> 14.dp
-              else -> 12.dp
-            },
-            animationSpec = if (reduceMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
-            label = "lumen_thumb_size",
-          )
-          Box(
-            modifier = Modifier
-              .size(thumbSize)
-              .background(color = accentColor, shape = CircleShape)
-              .then(
-                if (isDragging || isSliderFocused) {
-                  Modifier.border(BorderStroke(2.dp, onAccentColor.copy(alpha = 0.55f)), CircleShape)
-                } else {
-                  Modifier
-                },
-              ),
-          )
-        },
-        track = { state ->
-          val activeFrac = state.coercedValueAsFraction.coerceIn(0f, 1f)
-          val trackHeightDp by animateDpAsState(
-            targetValue = if (isDragging || isSliderFocused) 6.dp else 4.5.dp,
-            animationSpec = if (reduceMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
-            label = "lumen_track_height",
-          )
-          Canvas(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(trackHeightDp),
-          ) {
-            val h = size.height
-            val w = size.width
-            val r = h / 2f
-            val cy = h / 2f
-            val trackEndX = (w - r).coerceAtLeast(r)
-
-            // Inactive background track with true semicircular round caps
-            drawLine(
-              color = Color.White.copy(alpha = 0.22f),
-              start = Offset(r, cy),
-              end = Offset(trackEndX, cy),
-              strokeWidth = h,
-              cap = StrokeCap.Round,
-            )
-
-            // Buffered / cached ranges with round caps
-            if (duration > 0f && cacheRanges.isNotEmpty()) {
-              cacheRanges.forEach { range ->
-                val startX = ((range.start / duration).coerceIn(0f, 1f) * w).coerceIn(r, trackEndX)
-                val endX = ((range.end / duration).coerceIn(0f, 1f) * w).coerceIn(r, trackEndX)
-                if (endX > startX) {
-                  drawLine(
-                    color = Color.White.copy(alpha = 0.34f),
-                    start = Offset(startX, cy),
-                    end = Offset(endX, cy),
-                    strokeWidth = h,
-                    cap = StrokeCap.Round,
-                  )
-                }
-              }
-            }
-
-            // Active played track with round caps so the end is never flat
-            if (activeFrac > 0f) {
-              val activeEndX = (r + (trackEndX - r) * activeFrac).coerceIn(r, trackEndX)
-              drawLine(
-                brush = Brush.horizontalGradient(
-                  colors = listOf(accentColor.copy(alpha = 0.85f), accentColor),
-                  startX = 0f,
-                  endX = activeEndX + r,
-                ),
-                start = Offset(r, cy),
-                end = Offset(activeEndX, cy),
-                strokeWidth = h,
-                cap = StrokeCap.Round,
-              )
-            }
-
-            // Subtle rounded chapter dots
-            if (duration > 0f && chapters.size > 1) {
-              val dotRadius = (h * 0.28f).coerceAtLeast(1.2.dp.toPx())
-              chapters.forEach { chapter ->
-                val frac = (chapter.start / duration).coerceIn(0f, 1f)
-                if (frac in 0.02f..0.98f) {
-                  val x = r + (trackEndX - r) * frac
-                  drawCircle(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    radius = dotRadius,
-                    center = Offset(x, cy),
-                  )
-                }
-              }
-            }
-          }
-        },
+          .height(30.dp),
       )
     }
   }

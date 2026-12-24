@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -940,6 +941,7 @@ data class SeriesDetailScreen(
                     episode = episode,
                     onClick = { MediaUtils.playFile(episode.video, context, "series_episode_click") },
                     onMoreClick = { episodeActionTarget = episode },
+                    showRating = showPosterRatings,
                     spoilerFree = isSpoilerFree,
                     motionPreviewEnabled = motionPreviewEnabled,
                     versionCount = group.size,
@@ -1603,6 +1605,7 @@ fun ImmersiveEpisodeCard(
   onClick: () -> Unit,
   onMoreClick: () -> Unit,
   modifier: Modifier = Modifier,
+  showRating: Boolean = false,
   spoilerFree: Boolean = false,
   motionPreviewEnabled: Boolean = false,
   versionCount: Int = 1,
@@ -1681,16 +1684,44 @@ fun ImmersiveEpisodeCard(
           .fillMaxWidth()
           .padding(horizontal = 14.dp, vertical = 12.dp),
       ) {
-        Text(
-          text = "EPISODE ${episode.episodeNumber}",
-          style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
-          ),
-          color = Color.White.copy(alpha = 0.62f),
-          maxLines = 1,
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "EPISODE ${episode.episodeNumber}",
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              letterSpacing = 0.6.sp,
+            ),
+            color = Color.White.copy(alpha = 0.62f),
+            maxLines = 1,
+          )
+          if (showRating && !hideSpoilers && episode.rating != null && episode.rating > 0f) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = Color(0xFFFFC107),
+                modifier = Modifier.size(12.dp),
+              )
+              Text(
+                text = String.format(java.util.Locale.US, "%.1f", episode.rating),
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.SemiBold,
+                ),
+                color = Color.White.copy(alpha = 0.88f),
+                maxLines = 1,
+              )
+            }
+          }
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
           text = episodeTitle,

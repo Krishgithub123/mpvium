@@ -1115,40 +1115,22 @@ fun ModernTopRightControls(
                 },
               contentAlignment = Alignment.CenterStart,
             ) {
+              val volBarHeight = when (volumeSliderStyle) {
+                SeekbarStyle.Thick -> 10.dp
+                SeekbarStyle.Wavy -> 14.dp
+                else -> 5.dp
+              }
               Canvas(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(5.dp),
+                  .height(volBarHeight),
               ) {
-                val w = size.width
-                val h = size.height
-                val radius = CornerRadius(h / 2f, h / 2f)
-
-                // Unfilled / remaining track
-                drawRoundRect(
-                  color = Color.White.copy(alpha = 0.28f),
-                  size = size,
-                  cornerRadius = radius,
+                drawStyledInlineBar(
+                  style = volumeSliderStyle,
+                  fraction = volumeFraction,
+                  primaryColor = themePrimary,
+                  isInteracting = isVolumeAdjusting,
                 )
-
-                // Filled active volume with theme primary color (or Glow style)
-                val filledWidth = volumeFraction * w
-                if (filledWidth > 0.5f) {
-                  if (volumeSliderStyle == SeekbarStyle.Glow) {
-                    drawGlowActiveBar(
-                      filledWidth = filledWidth,
-                      trackHeight = h,
-                      primaryColor = themePrimary,
-                      isInteracting = isVolumeAdjusting,
-                    )
-                  } else {
-                    drawRoundRect(
-                      color = themePrimary,
-                      size = Size(filledWidth, h),
-                      cornerRadius = radius,
-                    )
-                  }
-                }
               }
             }
 
@@ -1307,40 +1289,22 @@ fun ModernTopRightControls(
                 },
               contentAlignment = Alignment.CenterStart,
             ) {
+              val briBarHeight = when (brightnessSliderStyle) {
+                SeekbarStyle.Thick -> 10.dp
+                SeekbarStyle.Wavy -> 14.dp
+                else -> 5.dp
+              }
               Canvas(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(5.dp),
+                  .height(briBarHeight),
               ) {
-                val w = size.width
-                val h = size.height
-                val radius = CornerRadius(h / 2f, h / 2f)
-
-                // Unfilled track
-                drawRoundRect(
-                  color = Color.White.copy(alpha = 0.28f),
-                  size = size,
-                  cornerRadius = radius,
+                drawStyledInlineBar(
+                  style = brightnessSliderStyle,
+                  fraction = brightnessFraction,
+                  primaryColor = themePrimary,
+                  isInteracting = isBrightnessAdjusting,
                 )
-
-                // Filled brightness track with theme primary color (or Glow style)
-                val filledWidth = brightnessFraction * w
-                if (filledWidth > 0.5f) {
-                  if (brightnessSliderStyle == SeekbarStyle.Glow) {
-                    drawGlowActiveBar(
-                      filledWidth = filledWidth,
-                      trackHeight = h,
-                      primaryColor = themePrimary,
-                      isInteracting = isBrightnessAdjusting,
-                    )
-                  } else {
-                    drawRoundRect(
-                      color = themePrimary,
-                      size = Size(filledWidth, h),
-                      cornerRadius = radius,
-                    )
-                  }
-                }
               }
             }
 
@@ -1998,6 +1962,7 @@ fun ModernSeekbarTrack(
   onDragPositionChange: (Float) -> Unit = {},
   seekbarStyleOverride: SeekbarStyle? = null,
   playedColorOverride: Color? = null,
+  alwaysShowThumbDot: Boolean = false,
   onScrubMultiplierChange: (Float) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -2472,17 +2437,32 @@ fun ModernSeekbarTrack(
           }
         }
 
-        // 5. Thumb indicator when dragging or focused (Glow uses its luminous tip instead of a dot)
-        if (seekbarStyle != SeekbarStyle.Glow && (isDragging || isSeekbarFocused) && playedWidth > 0.5f) {
+        // 5. Thumb indicator (Glow uses its luminous tip instead of a dot)
+        if (seekbarStyle == SeekbarStyle.Standard && alwaysShowThumbDot) {
+          val thumbRadius = if (isDragging || isSeekbarFocused) 8.dp.toPx() else 6.dp.toPx()
+          val cx = playedWidth.coerceIn(thumbRadius, (w - thumbRadius).coerceAtLeast(thumbRadius))
+          if (isDragging || isSeekbarFocused) {
+            drawCircle(
+              color = Color.White.copy(alpha = 0.72f),
+              radius = thumbRadius + 2.dp.toPx(),
+              center = Offset(cx, centerY),
+            )
+          }
+          drawCircle(
+            color = themePrimary,
+            radius = thumbRadius,
+            center = Offset(cx, centerY),
+          )
+        } else if (seekbarStyle != SeekbarStyle.Glow && (isDragging || isSeekbarFocused) && playedWidth > 0.5f) {
           drawCircle(
             color = Color.White,
             radius = (h / 2f) + 2.5.dp.toPx(),
-            center = Offset(playedWidth.coerceIn(0f, w), h / 2f),
+            center = Offset(playedWidth.coerceIn(0f, w), centerY),
           )
           drawCircle(
             color = themePrimary,
             radius = (h / 2f),
-            center = Offset(playedWidth.coerceIn(0f, w), h / 2f),
+            center = Offset(playedWidth.coerceIn(0f, w), centerY),
           )
         }
       }
@@ -2646,4 +2626,72 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlowActiveBar(
     size = Size(filledWidth, trackHeight),
     cornerRadius = CornerRadius(trackHeight / 2f),
   )
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStyledInlineBar(
+  style: SeekbarStyle,
+  fraction: Float,
+  primaryColor: Color,
+  isInteracting: Boolean,
+) {
+  val w = size.width
+  val h = size.height
+  if (w <= 0f || h <= 0f) return
+  val clamped = fraction.coerceIn(0f, 1f)
+  val filledWidth = clamped * w
+
+  if (style == SeekbarStyle.Wavy) {
+    val cy = h / 2f
+    val strokeW = 3.5.dp.toPx()
+    val amp = (h / 2f - strokeW / 2f).coerceAtLeast(1.5.dp.toPx())
+    val waveLen = 20.dp.toPx()
+    val railR = (strokeW / 2f)
+    if (filledWidth < w) {
+      drawLine(
+        color = Color.White.copy(alpha = 0.28f),
+        start = Offset(filledWidth.coerceAtLeast(railR), cy),
+        end = Offset((w - railR).coerceAtLeast(railR), cy),
+        strokeWidth = strokeW,
+        cap = StrokeCap.Round,
+      )
+    }
+    if (filledWidth > 0.5f) {
+      val path = Path()
+      val steps = (filledWidth / 2f).toInt().coerceAtLeast(2)
+      for (i in 0..steps) {
+        val x = (i.toFloat() / steps) * filledWidth
+        val y = cy + kotlin.math.sin((x / waveLen) * 2f * kotlin.math.PI.toFloat()) * amp
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+      }
+      drawPath(
+        path = path,
+        color = primaryColor,
+        style = Stroke(width = strokeW, cap = StrokeCap.Round),
+      )
+    }
+    return
+  }
+
+  val radius = CornerRadius(h / 2f, h / 2f)
+  drawRoundRect(
+    color = Color.White.copy(alpha = 0.28f),
+    size = size,
+    cornerRadius = radius,
+  )
+  if (filledWidth > 0.5f) {
+    if (style == SeekbarStyle.Glow) {
+      drawGlowActiveBar(
+        filledWidth = filledWidth,
+        trackHeight = h,
+        primaryColor = primaryColor,
+        isInteracting = isInteracting,
+      )
+    } else {
+      drawRoundRect(
+        color = primaryColor,
+        size = Size(filledWidth, h),
+        cornerRadius = radius,
+      )
+    }
+  }
 }

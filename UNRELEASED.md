@@ -74,11 +74,13 @@
 - Added Media3 pipe (`|`) URL parameter parsing for HTTP headers (`Cookie`, `Referer`, `Origin`, `User-Agent`) and ClearKey DRM (`drmScheme=clearkey&drmLicense=<KID>:<KEY>`), automatically routing pipe-parameter streams to Media3.
 - Added an in-player video quality selector button and resolution picker (Auto, 1080p, 720p, 540p, etc.) in Media3 controls for multi-quality `.m3u8` and `.mpd` streams.
 - Added **Show title logo in player** setting under Settings → Player (off by default) to replace the player title text with the show or movie's official logo.
+- Added **Episode ratings** (star + score) on the horizontal season episode cards in Series Detail, across from each episode number (controlled by **Show poster ratings**).
 - Added **App font** in Settings → Appearance → Theme to pick **JetBrains Mono** (default), system default, or any custom font from your subtitle fonts directory (with live font previews), applying everywhere in the app except subtitle fonts.
 - The **Glass** theme's bottom navigation, side rail, and selection bar now bend, softly blur, and enrich the content scrolling behind them, settings cards and tiles refract the theme glow, and the Modern player's pills and action shortcuts become clear glass, all with a bright rim light and soft shadow (Android 12+; edge refraction on Android 13+).
 
 ### Changed
 
+- Applied **Seekbar Style** (`Standard`, `Wavy`, `Thick`, `Glow`) and **Chapters in seekbar** settings to the **Lumen** layout (with its own **Seekbar Style (Lumen)** preference), and applied `Thick` and `Wavy` styles to the **Modern** layout's inline volume and brightness bars so all bar style settings work across every layout.
 - App builds now use `1.7.0-dev.<commitCount>` versioning with auto-incrementing `versionCode` and versioned CI artifact names.
 - Defaulted **Subtitle scope** to **Global** and **Persist subtitle position** to on so moved or resized subtitles are remembered across videos and restarts, and applied saved subtitle scale and vertical position on Media3 as well.
 - Defaulted **Save position every** to **15 s** and **Time-aware resume rewind** to off so videos resume from the exact timestamp where you left off.
@@ -107,6 +109,7 @@
 
 ### Fixed
 
+- Fixed the **Lumen** seekbar dot sitting slightly above the track by drawing the thumb dot and track inside the same centered `Canvas`.
 - Fixed Home and detail hero banners slicing off the top of faces and heads on landscape tablets by top-aligning hero backdrop crops and increasing the tablet landscape carousel height (`0.62 → 0.72` of screen height, up to `540 dp`).
 - Fixed per-title subtitle slider saves using the embedded `media-title` instead of `force-media-title`, and protected short saved resume positions (1–4 s) from being dropped on Media3/MPV startup or lag behind the poll loop on quit.
 - Fixed short swipe-to-seek gestures (≤ 15 s, such as `1:00:00 → 1:00:03`) snapping back to the starting keyframe on long-GOP **HEVC** and **DS4K** videos by using exact seeking for short swipes, skipping intermediate keyframe previews during short swipes, and using directional sync (`NEXT_SYNC` / `PREVIOUS_SYNC`) for longer keyframe seeks on Media3.
