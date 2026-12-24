@@ -161,6 +161,9 @@ class AppearancePreferences(
   val showNetworkThumbnails = preferenceStore.getBoolean("show_network_thumbnails", false)
   val showDetailPoster = preferenceStore.getBoolean("show_detail_poster", true)
   val showPosterRatings = preferenceStore.getBoolean("show_poster_ratings", false)
+  val ratingSource = preferenceStore.getEnum("rating_source", EpisodeRatingSource.AUTO)
+  val omdbApiKey = preferenceStore.getString("omdb_api_key", "")
+  val seriesGraphApiKey = preferenceStore.getString("series_graph_api_key", "")
   val spoilerFreeShowMode = preferenceStore.getBoolean("spoiler_free_show_mode", false)
   val spoilerFreeSeriesOverrides = preferenceStore.getStringSet("spoiler_free_series_overrides", emptySet())
   val motionPreviewEnabled = preferenceStore.getBoolean("motion_preview_enabled", true)
@@ -369,4 +372,11 @@ enum class PlayerUiBackgroundStyle {
   SOLID,
   PROGRESSIVE_BLUR,
   NONE,
+}
+
+enum class EpisodeRatingSource(val title: String) {
+  AUTO("Auto (IMDb when available)"),
+  OMDB("IMDb (OMDb API key)"),
+  SERIES_GRAPH("Series Graph (API key)"),
+  TMDB("TMDB"),
 }

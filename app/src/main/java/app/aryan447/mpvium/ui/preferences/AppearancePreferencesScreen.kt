@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.WrapText
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import app.aryan447.mpvium.R
 import app.aryan447.mpvium.preferences.AppearancePreferences
 import app.aryan447.mpvium.preferences.BottomNavLabels
+import app.aryan447.mpvium.preferences.EpisodeRatingSource
 import app.aryan447.mpvium.preferences.HomeSection
 import app.aryan447.mpvium.preferences.BrowserPreferences
 import app.aryan447.mpvium.preferences.GesturePreferences
@@ -93,6 +96,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
+import me.zhanghai.compose.preference.TextFieldPreference
 import org.koin.compose.koinInject
 
 @Serializable
@@ -732,6 +736,89 @@ object AppearancePreferencesScreen : Screen {
                                     )
                                 },
                                 modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.show_poster_ratings"),
+                            )
+
+                            PreferenceDivider()
+
+                            val ratingSource by preferences.ratingSource.collectAsState()
+                            ExpressiveListPreference(
+                                value = ratingSource,
+                                onValueChange = { preferences.ratingSource.set(it) },
+                                values = EpisodeRatingSource.entries,
+                                valueToText = { AnnotatedString(it.title) },
+                                icon = { PreferenceRowIcon(icon = Icons.Filled.Star) },
+                                title = {
+                                    Text(text = stringResource(id = R.string.pref_appearance_rating_source_title))
+                                },
+                                summary = {
+                                    Text(
+                                        text = ratingSource.title,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.rating_source"),
+                            )
+
+                            PreferenceDivider()
+
+                            val omdbApiKey by preferences.omdbApiKey.collectAsState()
+                            TextFieldPreference(
+                                value = omdbApiKey,
+                                onValueChange = { preferences.omdbApiKey.set(it.trim()) },
+                                title = { Text(stringResource(id = R.string.pref_appearance_omdb_api_key_title)) },
+                                summary = {
+                                    Text(
+                                        text = if (omdbApiKey.isBlank()) {
+                                            stringResource(id = R.string.pref_appearance_omdb_api_key_summary)
+                                        } else {
+                                            "Key set (${omdbApiKey.take(4)}****)"
+                                        },
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                textToValue = { it },
+                                icon = { PreferenceRowIcon(icon = Icons.Outlined.VpnKey) },
+                                textField = { value, onValueChange, _ ->
+                                    TextField(
+                                        value = value,
+                                        onValueChange = onValueChange,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        placeholder = { Text(stringResource(id = R.string.pref_appearance_omdb_api_key_placeholder)) },
+                                        singleLine = true,
+                                    )
+                                },
+                                modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.omdb_api_key"),
+                            )
+
+                            PreferenceDivider()
+
+                            val seriesGraphApiKey by preferences.seriesGraphApiKey.collectAsState()
+                            TextFieldPreference(
+                                value = seriesGraphApiKey,
+                                onValueChange = { preferences.seriesGraphApiKey.set(it.trim()) },
+                                title = { Text(stringResource(id = R.string.pref_appearance_series_graph_api_key_title)) },
+                                summary = {
+                                    Text(
+                                        text = if (seriesGraphApiKey.isBlank()) {
+                                            stringResource(id = R.string.pref_appearance_series_graph_api_key_summary)
+                                        } else {
+                                            "Key set (${seriesGraphApiKey.take(4)}****)"
+                                        },
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                textToValue = { it },
+                                icon = { PreferenceRowIcon(icon = Icons.Outlined.VpnKey) },
+                                textField = { value, onValueChange, _ ->
+                                    TextField(
+                                        value = value,
+                                        onValueChange = onValueChange,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        placeholder = { Text(stringResource(id = R.string.pref_appearance_series_graph_api_key_placeholder)) },
+                                        singleLine = true,
+                                    )
+                                },
+                                modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.series_graph_api_key"),
                             )
 
                             PreferenceDivider()

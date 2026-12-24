@@ -44,7 +44,7 @@ val domainModule = module {
     single { SeriesDetector(androidContext(), get()) }
     single { LibraryIndexRepository(androidContext(), get(), get(), get()) }
     single { StreamingArtworkStore(androidContext(), get()) }
-    single { StreamingMetadataRepository(androidContext(), get(), get(), get(), get()) }
+    single { StreamingMetadataRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { SubtitleProfileRepository(androidContext(), get(), get()) }
     single { AudioArtworkStore(androidContext(), get()) }
     single { AudioRepository(androidContext(), get()) }

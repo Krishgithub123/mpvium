@@ -487,15 +487,19 @@ fun LumenPlayerControls(
         .fillMaxWidth()
         .padding(start = startSafeInset, end = endSafeInset, bottom = bottomSafeInset),
     ) {
+      val bottomSafePaddingPx = with(density) { bottomSafeInset.toPx() }
+      var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+      LaunchedEffect(bottomDockHeightPx, bottomSafePaddingPx) {
+        if (bottomDockHeightPx > 0) {
+          onSeekbarOccupiedHeightChanged(bottomDockHeightPx + bottomSafePaddingPx)
+        }
+      }
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
           .fillMaxWidth()
-          .onSizeChanged { size ->
-            val occupied = size.height + with(density) { bottomSafeInset.toPx() }
-            onSeekbarOccupiedHeightChanged(occupied)
-          },
+          .onSizeChanged { size -> bottomDockHeightPx = size.height },
       ) {
         // Subtle context row above the dock: current chapter pill / next episode chip / custom buttons
         val showContextRow = nextEpisodePrompt != null || activeChapterTitle != null || bottomCustomButtons.isNotEmpty()

@@ -947,7 +947,15 @@
   <string name="pref_appearance_show_detail_poster_title">Show detail screen poster</string>
   <string name="pref_appearance_show_detail_poster_summary">Display poster or backdrop artwork on movie and TV series detail screens</string>
   <string name="pref_appearance_show_poster_ratings_title">Show poster ratings</string>
-  <string name="pref_appearance_show_poster_ratings_summary">Display TMDb rating badge at the top right of posters and episodes in Titles, Shows, and Movies</string>
+  <string name="pref_appearance_show_poster_ratings_summary">Display rating badges on posters and episodes in Titles, Shows, and Movies</string>
+  <string name="pref_appearance_rating_source_title">Rating source</string>
+  <string name="pref_appearance_omdb_api_key_title">OMDb API key (optional)</string>
+  <string name="pref_appearance_omdb_api_key_summary">Fetches official IMDb episode ratings (1 request/season). Get a free key at omdbapi.com/apikey.aspx</string>
+  <string name="pref_appearance_omdb_api_key_placeholder">Enter OMDb API key</string>
+  <string name="pref_appearance_series_graph_api_key_title">Series Graph API key (optional)</string>
+  <string name="pref_appearance_series_graph_api_key_summary">Fetches Series Graph episode community ratings (all seasons in 1 request). Free key at seriesgraph.com/developers</string>
+  <string name="pref_appearance_series_graph_api_key_placeholder">Enter Series Graph API key</string>
+  <string name="series_graph_attribution">Episode ratings from Series Graph</string>
   <string name="pref_player_title_logo_title">Show title logo in player</string>
   <string name="pref_player_title_logo_summary">Replace the show or movie title text with its official logo in player controls when available</string>
   <string name="hide_poster">Hide poster</string>

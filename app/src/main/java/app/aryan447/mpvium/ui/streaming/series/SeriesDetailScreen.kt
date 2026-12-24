@@ -1,6 +1,8 @@
 package app.aryan447.mpvium.ui.streaming.series
 
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -37,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -659,7 +662,13 @@ data class SeriesDetailScreen(
             "${currentSeries.seasonCount} ${if (currentSeries.seasonCount == 1) "Season" else "Seasons"}",
             if (showPosterRatings) {
               currentSeries.rating?.takeIf { it > 0f }?.let {
-                "★ ${String.format(java.util.Locale.US, "%.1f", it)}"
+                val sourceLabel = when (currentSeries.ratingSource) {
+                  "imdb" -> " IMDb"
+                  "series_graph" -> " Series Graph"
+                  "tmdb" -> " TMDB"
+                  else -> ""
+                }
+                "★ ${String.format(java.util.Locale.US, "%.1f", it)}$sourceLabel"
               }
             } else {
               null
@@ -965,6 +974,48 @@ data class SeriesDetailScreen(
                 onVersionClick = if (group.size > 1) { { versionPickerEpisodes = group } } else null,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
               )
+            }
+          }
+
+          if (showPosterRatings &&
+            (currentSeries.episodeRatingsSource == "series_graph" || currentSeries.ratingSource == "series_graph")
+          ) {
+            item(key = "series_graph_attribution") {
+              val attrUrl = currentSeries.seriesGraphAttributionUrl?.takeIf { it.isNotBlank() }
+                ?: "https://seriesgraph.com/"
+              Row(
+                modifier = Modifier
+                  .padding(horizontal = 20.dp, vertical = 8.dp)
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable {
+                    runCatching {
+                      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(attrUrl)))
+                    }
+                  }
+                  .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                StreamingImage(
+                  url = "https://seriesgraph.com/brand/series-graph-icon.png",
+                  contentDescription = "Series Graph",
+                  contentScale = ContentScale.Fit,
+                  modifier = Modifier
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                )
+                Text(
+                  text = stringResource(R.string.series_graph_attribution),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(
+                  imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(14.dp),
+                )
+              }
             }
           }
         }

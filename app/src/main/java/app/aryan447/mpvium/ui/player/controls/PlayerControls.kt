@@ -946,8 +946,7 @@ fun PlayerControls(
         val seekbarTopY = remember(
           containerHeightPx,
           areControlsLocked,
-          isModern,
-          isLumen,
+          isOverlayLayout,
           isPortrait,
           tabletBottomOffset,
           modernSeekbarOccupiedPx,
@@ -958,8 +957,8 @@ fun PlayerControls(
           val h = containerHeightPx.toFloat()
           if (h <= 0f || areControlsLocked) {
             0f
-          } else if (isModern || isLumen) {
-            h - modernSeekbarOccupiedPx
+          } else if (isOverlayLayout) {
+            if (modernSeekbarOccupiedPx > 0f) h - modernSeekbarOccupiedPx else 0f
           } else if (isPortrait) {
             var sTopY = h
             sTopY -= with(density) { (spacing.extraLarge + tabletBottomOffset).toPx() } + classicBottomRightHeightPx
@@ -976,7 +975,7 @@ fun PlayerControls(
           controlsShown = controlsShown,
           hasSeekbar = !areControlsLocked,
           seekbarTopY = seekbarTopY,
-          gapPx = with(density) { spacing.extraSmall.toPx() },
+          gapPx = with(density) { (if (isLumen || isZen) spacing.small else spacing.extraSmall).toPx() },
           containerWidth = containerWidthPx.toFloat(),
           containerHeight = containerHeightPx.toFloat(),
           aspect = aspect,
@@ -1143,6 +1142,7 @@ fun PlayerControls(
             aspect = aspect,
             decoder = decoder,
             customButtons = customButtons,
+            onSeekbarOccupiedHeightChanged = { modernSeekbarOccupiedPx = it },
             modifier = Modifier.fillMaxSize(),
           )
         }

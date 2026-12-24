@@ -15,7 +15,10 @@ data class LocalSeries(
   val backdropUrl: String? = null,
   val detailPosterUrl: String? = null,
   val logoUrl: String? = null,
-  val rating: Float? = null, // TMDb rating (0.0 to 10.0)
+  val rating: Float? = null, // 0.0 to 10.0
+  val ratingSource: String? = null, // "imdb", "series_graph", or "tmdb"
+  val episodeRatingsSource: String? = null, // "omdb", "series_graph", or "tmdb"
+  val seriesGraphAttributionUrl: String? = null,
   val overview: String? = null,
   val genres: List<String> = emptyList(),
   val tmdbId: Int? = null,
@@ -67,6 +70,7 @@ data class LocalMovie(
   val detailPosterUrl: String? = null,
   val logoUrl: String? = null,
   val rating: Float? = null,
+  val ratingSource: String? = null, // "imdb", "series_graph", or "tmdb"
   val overview: String? = null,
   val genres: List<String> = emptyList(),
   val tmdbId: Int? = null,

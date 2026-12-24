@@ -150,7 +150,31 @@ object SearchablePreferences {
                 key = "appearance.show_poster_ratings",
                 titleRes = R.string.pref_appearance_show_poster_ratings_title,
                 summaryRes = R.string.pref_appearance_show_poster_ratings_summary,
-                keywords = listOf("rating", "ratings", "poster", "tmdb", "star", "score", "shows", "movies", "titles"),
+                keywords = listOf("rating", "ratings", "poster", "tmdb", "imdb", "seriesgraph", "star", "score", "shows", "movies", "titles"),
+                category = "Appearance",
+                screen = AppearancePreferencesScreen,
+            ))
+            add(SearchablePreference(
+                key = "appearance.rating_source",
+                titleRes = R.string.pref_appearance_rating_source_title,
+                summaryRes = R.string.pref_appearance_show_poster_ratings_summary,
+                keywords = listOf("rating", "source", "imdb", "omdb", "seriesgraph", "series graph", "tmdb", "episode"),
+                category = "Appearance",
+                screen = AppearancePreferencesScreen,
+            ))
+            add(SearchablePreference(
+                key = "appearance.omdb_api_key",
+                titleRes = R.string.pref_appearance_omdb_api_key_title,
+                summaryRes = R.string.pref_appearance_omdb_api_key_summary,
+                keywords = listOf("omdb", "imdb", "api", "key", "episode", "ratings"),
+                category = "Appearance",
+                screen = AppearancePreferencesScreen,
+            ))
+            add(SearchablePreference(
+                key = "appearance.series_graph_api_key",
+                titleRes = R.string.pref_appearance_series_graph_api_key_title,
+                summaryRes = R.string.pref_appearance_series_graph_api_key_summary,
+                keywords = listOf("seriesgraph", "series graph", "api", "key", "episode", "ratings"),
                 category = "Appearance",
                 screen = AppearancePreferencesScreen,
             ))

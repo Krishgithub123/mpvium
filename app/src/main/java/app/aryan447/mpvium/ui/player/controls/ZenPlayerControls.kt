@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -148,6 +150,7 @@ fun ZenPlayerControls(
   aspect: VideoAspect = VideoAspect.Fit,
   decoder: app.aryan447.mpvium.ui.player.Decoder = app.aryan447.mpvium.ui.player.Decoder.SW,
   customButtons: List<CustomScriptButton> = emptyList(),
+  onSeekbarOccupiedHeightChanged: (Float) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val haptic = LocalHapticFeedback.current
@@ -365,8 +368,19 @@ fun ZenPlayerControls(
       var isScrubSessionActive by remember { mutableStateOf(false) }
       val seekbarPlayedColor = MaterialTheme.colorScheme.primary
 
+      val density = LocalDensity.current
+      val bottomSafePaddingPx = with(density) { (gestureSafeBottom + tabletBottomOffset).toPx() }
+      var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
+      LaunchedEffect(bottomControlsHeightPx, bottomSafePaddingPx) {
+        if (bottomControlsHeightPx > 0) {
+          onSeekbarOccupiedHeightChanged(bottomControlsHeightPx + bottomSafePaddingPx)
+        }
+      }
+
       Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .onSizeChanged { bottomControlsHeightPx = it.height },
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         if (bottomCustomButtons.isNotEmpty()) {

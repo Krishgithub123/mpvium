@@ -75,11 +75,13 @@
 - Added an in-player video quality selector button and resolution picker (Auto, 1080p, 720p, 540p, etc.) in Media3 controls for multi-quality `.m3u8` and `.mpd` streams.
 - Added **Show title logo in player** setting under Settings → Player (off by default) to replace the player title text with the show or movie's official logo.
 - Added **Episode ratings** (star + score) on the horizontal season episode cards in Series Detail, across from each episode number (controlled by **Show poster ratings**).
+- Added a **Rating source** picker and optional **OMDb** (official IMDb per-episode ratings) and **Series Graph** (all-season community ratings with required attribution link) API keys in Settings → Appearance, plus keyless IMDb overall ratings for movies and shows via Agregarr with TMDB fallback and source labels; cached ratings now refresh once every time you open the app.
 - Added **App font** in Settings → Appearance → Theme to pick **JetBrains Mono** (default), system default, or any custom font from your subtitle fonts directory (with live font previews), applying everywhere in the app except subtitle fonts.
 - The **Glass** theme's bottom navigation, side rail, and selection bar now bend, softly blur, and enrich the content scrolling behind them, settings cards and tiles refract the theme glow, and the Modern player's pills and action shortcuts become clear glass, all with a bright rim light and soft shadow (Android 12+; edge refraction on Android 13+).
 
 ### Changed
 
+- Extended **Avoid seekbar overlap** (lifting subtitles above player controls) to **Zen** and **Lumen** layouts in addition to **Modern**, with dynamic bottom-dock height tracking across inset and orientation changes and extra clearance above rounded docks.
 - Applied **Seekbar Style** (`Standard`, `Wavy`, `Thick`, `Glow`) and **Chapters in seekbar** settings to the **Lumen** layout (with its own **Seekbar Style (Lumen)** preference), and applied `Thick` and `Wavy` styles to the **Modern** layout's inline volume and brightness bars so all bar style settings work across every layout.
 - App builds now use `1.7.0-dev.<commitCount>` versioning with auto-incrementing `versionCode` and versioned CI artifact names.
 - Defaulted **Subtitle scope** to **Global** and **Persist subtitle position** to on so moved or resized subtitles are remembered across videos and restarts, and applied saved subtitle scale and vertical position on Media3 as well.

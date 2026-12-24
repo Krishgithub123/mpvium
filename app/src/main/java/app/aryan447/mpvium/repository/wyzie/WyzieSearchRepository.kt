@@ -122,6 +122,77 @@ data class WyzieSeasonDetails(
     val episodes: List<WyzieEpisode> = emptyList()
 )
 
+data class SeriesGraphEpisodeRatings(
+    val ratings: Map<String, Float>,
+    val attributionUrl: String? = null,
+)
+
+@Serializable
+private data class AgregarrRatingItem(
+    val imdbId: String = "",
+    val rating: Float? = null,
+    val votes: Long? = null,
+)
+
+@Serializable
+private data class OmdbEpisodeItem(
+    @SerialName("Episode") val episode: String = "",
+    val imdbRating: String? = null,
+    val imdbID: String? = null,
+)
+
+@Serializable
+private data class OmdbSeasonResponse(
+    @SerialName("Response") val response: String = "False",
+    @SerialName("Episodes") val episodes: List<OmdbEpisodeItem> = emptyList(),
+)
+
+@Serializable
+private data class OmdbTitleResponse(
+    @SerialName("Response") val response: String = "False",
+    val imdbRating: String? = null,
+)
+
+@Serializable
+private data class SeriesGraphShowInfo(
+    val tmdb_id: Int = 0,
+    val url: String? = null,
+)
+
+@Serializable
+private data class SeriesGraphCommunityInfo(
+    val rating: Float? = null,
+    val votes: Long? = null,
+)
+
+@Serializable
+private data class SeriesGraphAttribution(
+    val text: String? = null,
+    val url: String? = null,
+)
+
+@Serializable
+private data class SeriesGraphEpisodeItem(
+    val season: Int = 0,
+    val episode: Int = 0,
+    val rating: Float? = null,
+    val votes: Long? = null,
+)
+
+@Serializable
+private data class SeriesGraphShowResponse(
+    val show: SeriesGraphShowInfo? = null,
+    val community: SeriesGraphCommunityInfo? = null,
+    val attribution: SeriesGraphAttribution? = null,
+)
+
+@Serializable
+private data class SeriesGraphEpisodesResponse(
+    val show: SeriesGraphShowInfo? = null,
+    val episodes: List<SeriesGraphEpisodeItem> = emptyList(),
+    val attribution: SeriesGraphAttribution? = null,
+)
+
 // Stremio / Cinemeta models (keyless)
 @Serializable
 private data class CinemetaSearchResponse(
@@ -1040,6 +1111,178 @@ class WyzieSearchRepository(
                 primitive?.content?.toFloatOrNull()?.takeIf { it > 0f }
             }
         } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Resolves a verified IMDb ID (`tt...`) via Cinemeta without fabricating `"tt<tmdbId>"` placeholders.
+     */
+    suspend fun resolveVerifiedImdbId(
+        title: String,
+        year: String? = null,
+        isTv: Boolean,
+        tmdbId: Int? = null,
+        knownImdbId: String? = null,
+    ): String? = withContext(Dispatchers.IO) {
+        knownImdbId?.trim()?.lowercase()?.takeIf { it.startsWith("tt") && it.drop(2).all(Char::isDigit) }?.let {
+            return@withContext it
+        }
+        val cleanTitle = title.trim()
+        if (cleanTitle.isNotBlank()) {
+            cinemetaSearchForImdbId(cleanTitle, year, preferSeries = isTv)
+                ?.lowercase()
+                ?.takeIf { it.startsWith("tt") && it.drop(2).all(Char::isDigit) }
+                ?.let { return@withContext it }
+        }
+        if (tmdbId != null && tmdbId > 0) {
+            findTtIdForNumericId(tmdbId, if (isTv) "series" else "movie")
+                ?.lowercase()
+                ?.takeIf { it.startsWith("tt") && it.drop(2).all(Char::isDigit) }
+                ?.let { return@withContext it }
+        }
+        null
+    }
+
+    /**
+     * Fetches the official IMDb rating (from daily IMDb datasets) via Agregarr's free keyless API.
+     */
+    suspend fun getAgregarrImdbRating(imdbId: String): Float? = withContext(Dispatchers.IO) {
+        val ttId = imdbId.trim().lowercase().takeIf { it.startsWith("tt") && it.drop(2).all(Char::isDigit) }
+            ?: return@withContext null
+        try {
+            val url = "https://api.agregarr.org/api/ratings?id=${URLEncoder.encode(ttId, "UTF-8")}"
+            val request = Request.Builder().url(url).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body?.string() ?: return@withContext null
+                val items = json.decodeFromString<List<AgregarrRatingItem>>(body)
+                items.firstOrNull { it.imdbId.equals(ttId, ignoreCase = true) }
+                    ?.rating
+                    ?.takeIf { it > 0f && it <= 10f }
+            }
+        } catch (e: Exception) {
+            Log.d("WyzieSearchRepository", "Agregarr IMDb rating lookup failed for $ttId: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Fetches the overall official IMDb rating for a movie or TV series from OMDb (requires user API key).
+     */
+    suspend fun getOmdbTitleRating(imdbId: String, apiKey: String): Float? = withContext(Dispatchers.IO) {
+        val ttId = imdbId.trim().lowercase().takeIf { it.startsWith("tt") && it.drop(2).all(Char::isDigit) }
+            ?: return@withContext null
+        val key = apiKey.trim()
+        if (key.isBlank()) return@withContext null
+        try {
+            val url = "https://www.omdbapi.com/?i=${URLEncoder.encode(ttId, "UTF-8")}&apikey=${URLEncoder.encode(key, "UTF-8")}"
+            val request = Request.Builder().url(url).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body?.string() ?: return@withContext null
+                val parsed = json.decodeFromString<OmdbTitleResponse>(body)
+                if (!parsed.response.equals("True", ignoreCase = true)) return@withContext null
+                parsed.imdbRating
+                    ?.takeUnless { it.equals("N/A", ignoreCase = true) }
+                    ?.toFloatOrNull()
+                    ?.takeIf { it > 0f && it <= 10f }
+            }
+        } catch (e: Exception) {
+            Log.d("WyzieSearchRepository", "OMDb title rating lookup failed for $ttId: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Fetches official IMDb per-episode ratings for one season from OMDb (1 request/season, requires user API key).
+     */
+    suspend fun getOmdbSeasonRatings(imdbId: String, season: Int, apiKey: String): Map<String, Float> = withContext(Dispatchers.IO) {
+        val ttId = imdbId.trim().lowercase().takeIf { it.startsWith("tt") && it.drop(2).all(Char::isDigit) }
+            ?: return@withContext emptyMap()
+        val key = apiKey.trim()
+        if (key.isBlank() || season < 0) return@withContext emptyMap()
+        try {
+            val url = "https://www.omdbapi.com/?i=${URLEncoder.encode(ttId, "UTF-8")}&Season=$season&apikey=${URLEncoder.encode(key, "UTF-8")}"
+            val request = Request.Builder().url(url).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext emptyMap()
+                val body = response.body?.string() ?: return@withContext emptyMap()
+                val parsed = json.decodeFromString<OmdbSeasonResponse>(body)
+                if (!parsed.response.equals("True", ignoreCase = true)) return@withContext emptyMap()
+                val result = mutableMapOf<String, Float>()
+                parsed.episodes.forEach { ep ->
+                    val epNum = ep.episode.toIntOrNull() ?: return@forEach
+                    val score = ep.imdbRating
+                        ?.takeUnless { it.equals("N/A", ignoreCase = true) }
+                        ?.toFloatOrNull()
+                        ?.takeIf { it > 0f && it <= 10f }
+                        ?: return@forEach
+                    result["S${season}E$epNum"] = score
+                    result["S${season.toString().padStart(2, '0')}E${epNum.toString().padStart(2, '0')}"] = score
+                }
+                result
+            }
+        } catch (e: Exception) {
+            Log.d("WyzieSearchRepository", "OMDb season rating lookup failed for $ttId S$season: ${e.message}")
+            emptyMap()
+        }
+    }
+
+    /**
+     * Fetches overall community rating and required attribution URL from Series Graph (requires user API key).
+     */
+    suspend fun getSeriesGraphShowRating(tmdbId: Int, apiKey: String): Pair<Float, String?>? = withContext(Dispatchers.IO) {
+        val key = apiKey.trim()
+        if (tmdbId <= 0 || key.isBlank()) return@withContext null
+        try {
+            val url = "https://api.seriesgraph.com/v1/shows/$tmdbId"
+            val request = Request.Builder()
+                .url(url)
+                .header("X-API-Key", key)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body?.string() ?: return@withContext null
+                val parsed = json.decodeFromString<SeriesGraphShowResponse>(body)
+                val rating = parsed.community?.rating?.takeIf { it > 0f && it <= 10f } ?: return@withContext null
+                val attrUrl = parsed.attribution?.url?.takeIf { it.isNotBlank() } ?: parsed.show?.url?.takeIf { it.isNotBlank() }
+                rating to attrUrl
+            }
+        } catch (e: Exception) {
+            Log.d("WyzieSearchRepository", "Series Graph show rating lookup failed for $tmdbId: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Fetches per-episode community ratings for all seasons from Series Graph in a single request (requires user API key).
+     */
+    suspend fun getSeriesGraphEpisodeRatings(tmdbId: Int, apiKey: String): SeriesGraphEpisodeRatings? = withContext(Dispatchers.IO) {
+        val key = apiKey.trim()
+        if (tmdbId <= 0 || key.isBlank()) return@withContext null
+        try {
+            val url = "https://api.seriesgraph.com/v1/shows/$tmdbId/episodes"
+            val request = Request.Builder()
+                .url(url)
+                .header("X-API-Key", key)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body?.string() ?: return@withContext null
+                val parsed = json.decodeFromString<SeriesGraphEpisodesResponse>(body)
+                val ratings = mutableMapOf<String, Float>()
+                parsed.episodes.forEach { ep ->
+                    val score = ep.rating?.takeIf { it > 0f && it <= 10f } ?: return@forEach
+                    ratings["S${ep.season}E${ep.episode}"] = score
+                    ratings["S${ep.season.toString().padStart(2, '0')}E${ep.episode.toString().padStart(2, '0')}"] = score
+                }
+                if (ratings.isEmpty()) return@withContext null
+                val attrUrl = parsed.attribution?.url?.takeIf { it.isNotBlank() } ?: parsed.show?.url?.takeIf { it.isNotBlank() }
+                SeriesGraphEpisodeRatings(ratings = ratings, attributionUrl = attrUrl)
+            }
+        } catch (e: Exception) {
+            Log.d("WyzieSearchRepository", "Series Graph episode rating lookup failed for $tmdbId: ${e.message}")
             null
         }
     }
