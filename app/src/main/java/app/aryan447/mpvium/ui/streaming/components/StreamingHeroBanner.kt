@@ -120,6 +120,7 @@ fun StreamingHeroBanner(
       fallbackVideo = fallbackVideo,
       isSeries = true,
       contentScale = ContentScale.Crop,
+      alignment = Alignment.TopCenter,
       maxDimensionPx = maxOf(context.resources.displayMetrics.widthPixels, context.resources.displayMetrics.heightPixels),
       modifier = Modifier.fillMaxSize(),
     )
@@ -467,7 +468,7 @@ fun StreamingHeroCarousel(
   } else {
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     if (configuration.screenWidthDp >= 600 && isLandscape) {
-      (configuration.screenHeightDp * 0.62f).dp.coerceIn(320.dp, 460.dp)
+      (configuration.screenHeightDp * 0.72f).dp.coerceIn(360.dp, 540.dp)
     } else {
       540.dp
     }
@@ -572,6 +573,7 @@ fun StreamingHeroCarousel(
             fallbackVideo = fallbackVideo,
             isSeries = item.isSeries,
             contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
             maxDimensionPx = maxOf(
               context.resources.displayMetrics.widthPixels,
               context.resources.displayMetrics.heightPixels,

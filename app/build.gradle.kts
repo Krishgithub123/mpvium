@@ -20,8 +20,9 @@ android {
     applicationId = "app.aryan447.mpvium"
     minSdk = 26
     targetSdk = 36
-    versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 162
-    versionName = "1.6.2"
+    val gitCommitCount = getCommitCount().toIntOrNull() ?: 163
+    versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: maxOf(gitCommitCount, 163)
+    versionName = providers.gradleProperty("versionName").orNull ?: "1.7.0-dev.$gitCommitCount"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -115,12 +116,12 @@ android {
       initWith(getByName("release"))
       signingConfig = null
       applicationIdSuffix = ".preview"
-      versionNameSuffix = "-${getCommitCount()}"
+      versionNameSuffix = "-preview"
     }
 
     named("debug") {
       applicationIdSuffix = ".debug"
-      versionNameSuffix = "-${getCommitCount()}"
+      versionNameSuffix = "-debug"
     }
   }
 

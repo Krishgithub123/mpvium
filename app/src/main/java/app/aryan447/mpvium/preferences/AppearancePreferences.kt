@@ -46,6 +46,7 @@ class AppearancePreferences(
   val pillNavigationBar = preferenceStore.getBoolean("pill_navigation_bar", true)
   val compactNavigationBar = preferenceStore.getBoolean("compact_navigation_bar", true)
   val bottomNavLabels = preferenceStore.getEnum("bottom_nav_labels", BottomNavLabels.Selected)
+  val appFont = preferenceStore.getString("app_font", "")
   val unifiedTitlesTab = preferenceStore.getBoolean("unified_titles_tab", true)
 
   init {
@@ -58,6 +59,13 @@ class AppearancePreferences(
         )
       }
       preferenceStore.getBoolean("show_bottom_nav_labels", true).delete()
+    }
+    if (allPrefs.containsKey("home_font")) {
+      val legacyFont = allPrefs["home_font"] as? String ?: ""
+      if (!appFont.isSet() && legacyFont.isNotBlank()) {
+        appFont.set(legacyFont)
+      }
+      preferenceStore.getString("home_font", "").delete()
     }
   }
   val bottomNavTabs =
@@ -175,7 +183,6 @@ class AppearancePreferences(
   }
   val showSpeedBinge = preferenceStore.getBoolean("show_speed_binge", false)
   val showFeaturedHero = preferenceStore.getBoolean("show_featured_hero", true)
-  val homeFont = preferenceStore.getString("home_font", "")
   val homeSectionOrder = preferenceStore.getString("home_section_order", HomeSection.defaultOrderCsv)
   val showContinueWatching = preferenceStore.getBoolean("show_continue_watching", false)
   val showContinueListening = preferenceStore.getBoolean("show_continue_listening", false)

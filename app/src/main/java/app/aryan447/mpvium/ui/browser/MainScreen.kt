@@ -61,7 +61,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -77,14 +76,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aryan447.mpvium.R
 import app.aryan447.mpvium.domain.audio.AudioRepository
 import app.aryan447.mpvium.preferences.AppearancePreferences
 import app.aryan447.mpvium.preferences.BottomNavLabels
-import app.aryan447.mpvium.preferences.SubtitlesPreferences
 import app.aryan447.mpvium.preferences.preference.collectAsState
 import app.aryan447.mpvium.presentation.Screen
 import app.aryan447.mpvium.ui.audio.AudioScreen
@@ -101,7 +98,6 @@ import app.aryan447.mpvium.ui.theme.glassNavigationRailItemColors
 import app.aryan447.mpvium.ui.utils.tvFocusHighlight
 import app.aryan447.mpvium.ui.theme.glassRimColor
 import app.aryan447.mpvium.ui.theme.rememberGlassBackdrop
-import app.aryan447.mpvium.ui.theme.withFontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import app.aryan447.mpvium.ui.browser.playlist.PlaylistScreen
@@ -111,7 +107,6 @@ import app.aryan447.mpvium.ui.streaming.series.SeriesGridScreen
 import app.aryan447.mpvium.ui.streaming.titles.TitlesScreen
 import app.aryan447.mpvium.ui.streaming.titles.TitlesTypeFilter
 import app.aryan447.mpvium.ui.utils.LocalBackStack
-import app.aryan447.mpvium.utils.media.loadCustomFontFamily
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -199,17 +194,6 @@ object MainScreen : Screen {
     val exitSpatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 
     val appearancePreferences = koinInject<AppearancePreferences>()
-    val subtitlesPreferences = koinInject<SubtitlesPreferences>()
-    val homeFont by appearancePreferences.homeFont.collectAsState()
-    val fontsFolder by subtitlesPreferences.fontsFolder.collectAsState()
-    var customHomeFontFamily by remember { mutableStateOf<FontFamily?>(null) }
-    LaunchedEffect(homeFont, fontsFolder) {
-      customHomeFontFamily = if (homeFont.isBlank()) {
-        null
-      } else {
-        loadCustomFontFamily(context, homeFont)
-      }
-    }
     val pillNavigationBar by appearancePreferences.pillNavigationBar.collectAsState()
     val compactNavigationBar by appearancePreferences.compactNavigationBar.collectAsState()
     val bottomNavLabels by appearancePreferences.bottomNavLabels.collectAsState()
@@ -445,20 +429,7 @@ object MainScreen : Screen {
               LocalNavigationBarHeight provides fabBottomPadding
             ) {
               when (targetTab) {
-                0 -> {
-                  val baseTypography = MaterialTheme.typography
-                  val homeTypography = remember(baseTypography, customHomeFontFamily) {
-                    customHomeFontFamily?.let { baseTypography.withFontFamily(it) } ?: baseTypography
-                  }
-                  MaterialTheme(
-                    colorScheme = MaterialTheme.colorScheme,
-                    shapes = MaterialTheme.shapes,
-                    typography = homeTypography,
-                    motionScheme = MaterialTheme.motionScheme,
-                  ) {
-                    StreamingHomeScreen.Content()
-                  }
-                }
+                0 -> StreamingHomeScreen.Content()
                 1 -> if (navItems.any { it == MainTab.SHOWS }) SeriesGridScreen.Content() else TitlesScreen().Content()
                 2 -> if (navItems.any { it == MainTab.MOVIES }) MoviesGridScreen.Content() else TitlesScreen(TitlesTypeFilter.MOVIES).Content()
                 3 -> FolderListScreen.Content()

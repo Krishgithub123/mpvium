@@ -177,6 +177,7 @@ fun ImmersiveDetailHero(
           fallbackVideo = fallbackVideo,
           isSeries = isSeries,
           contentScale = ContentScale.Crop,
+          alignment = Alignment.TopCenter,
           maxDimensionPx = maxOf(
             context.resources.displayMetrics.widthPixels,
             context.resources.displayMetrics.heightPixels,

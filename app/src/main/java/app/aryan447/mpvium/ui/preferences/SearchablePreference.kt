@@ -187,10 +187,10 @@ object SearchablePreferences {
                 screen = AppearancePreferencesScreen,
             ))
             add(SearchablePreference(
-                key = "appearance.home_font",
-                titleRes = R.string.pref_appearance_home_font_title,
-                summaryRes = R.string.pref_appearance_home_font_empty_summary,
-                keywords = listOf("font", "typography", "home", "custom font", "ttf", "otf", "subtitle fonts"),
+                key = "appearance.app_font",
+                titleRes = R.string.pref_appearance_app_font_title,
+                summaryRes = R.string.pref_appearance_app_font_summary,
+                keywords = listOf("font", "typography", "app font", "jetbrains", "mono", "custom font", "ttf", "otf", "subtitle fonts"),
                 category = "Appearance",
                 screen = AppearancePreferencesScreen,
             ))

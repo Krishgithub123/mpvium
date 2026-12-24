@@ -79,6 +79,7 @@ import app.aryan447.mpvium.ui.preferences.components.AppIconPicker
 import app.aryan447.mpvium.ui.preferences.components.ThemePicker
 import app.aryan447.mpvium.ui.theme.AppTheme
 import app.aryan447.mpvium.ui.theme.DarkMode
+import app.aryan447.mpvium.ui.theme.JetBrainsMonoFontFamily
 import app.aryan447.mpvium.ui.theme.spacing
 import app.aryan447.mpvium.ui.utils.LocalBackStack
 import app.aryan447.mpvium.utils.media.CustomFontEntry
@@ -90,7 +91,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import me.zhanghai.compose.preference.Preference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
 import org.koin.compose.koinInject
@@ -109,7 +109,7 @@ object AppearancePreferencesScreen : Screen {
         val context = LocalContext.current
         val systemDarkTheme = isSystemInDarkTheme()
         val fontsFolder by subtitlesPreferences.fontsFolder.collectAsState()
-        val homeFont by preferences.homeFont.collectAsState()
+        val appFont by preferences.appFont.collectAsState()
         var customFontEntries by remember { mutableStateOf<List<CustomFontEntry>>(emptyList()) }
         var fontFamiliesByName by remember { mutableStateOf<Map<String, FontFamily>>(emptyMap()) }
         LaunchedEffect(fontsFolder) {
@@ -177,6 +177,7 @@ object AppearancePreferencesScreen : Screen {
             keyToIndex = mapOf(
                 "appearance.theme" to 1,
                 "appearance.app_icon" to 1,
+                "appearance.app_font" to 1,
                 "appearance.amoled" to 1,
                 "appearance.pill_nav" to 1,
                 "appearance.compact_nav" to 1,
@@ -194,7 +195,6 @@ object AppearancePreferencesScreen : Screen {
                 "appearance.spoiler_free_show_mode" to 5,
                 "appearance.motion_preview" to 5,
                 "appearance.show_featured_hero" to 7,
-                "appearance.home_font" to 7,
                 "appearance.home_sections" to 7,
             ),
         )
@@ -215,7 +215,7 @@ object AppearancePreferencesScreen : Screen {
                     item {
                         PreferenceSectionHeader(
                             title = stringResource(id = R.string.pref_appearance_category_theme),
-                            count = 6,
+                            count = 7,
                         )
                     }
 
@@ -267,6 +267,67 @@ object AppearancePreferencesScreen : Screen {
                                 modifier = Modifier
                                     .settingsHighlightTarget(highlightState, "appearance.app_icon")
                                     .padding(vertical = 8.dp),
+                            )
+
+                            PreferenceDivider()
+
+                            // App font picker (applies everywhere except subtitles)
+                            val jetbrainsLabel = stringResource(id = R.string.pref_appearance_app_font_jetbrains)
+                            val systemFontLabel = stringResource(id = R.string.pref_appearance_app_font_system)
+                            val fontOptions = remember(customFontEntries) {
+                                listOf("", "system") + customFontEntries.map { it.familyName }
+                            }
+                            val effectiveAppFont = if (appFont in fontOptions) appFont else ""
+                            ExpressiveListPreference(
+                                value = effectiveAppFont,
+                                onValueChange = preferences.appFont::set,
+                                values = fontOptions,
+                                valueToText = { key ->
+                                    val label = when (key) {
+                                        "" -> jetbrainsLabel
+                                        "system" -> systemFontLabel
+                                        else -> key
+                                    }
+                                    val previewFont = when (key) {
+                                        "" -> JetBrainsMonoFontFamily
+                                        "system" -> FontFamily.Default
+                                        else -> fontFamiliesByName[key]
+                                    }
+                                    buildAnnotatedString {
+                                        if (previewFont != null) {
+                                            withStyle(SpanStyle(fontFamily = previewFont)) {
+                                                append(label)
+                                            }
+                                        } else {
+                                            append(label)
+                                        }
+                                    }
+                                },
+                                title = { Text(text = stringResource(id = R.string.pref_appearance_app_font_title)) },
+                                summary = {
+                                    val activeName = when (effectiveAppFont) {
+                                        "" -> jetbrainsLabel
+                                        "system" -> systemFontLabel
+                                        else -> effectiveAppFont
+                                    }
+                                    val displayText = if (customFontEntries.isEmpty()) {
+                                        stringResource(id = R.string.pref_appearance_app_font_hint, activeName)
+                                    } else {
+                                        activeName
+                                    }
+                                    val previewFont = when (effectiveAppFont) {
+                                        "" -> JetBrainsMonoFontFamily
+                                        "system" -> FontFamily.Default
+                                        else -> fontFamiliesByName[effectiveAppFont]
+                                    }
+                                    Text(
+                                        text = displayText,
+                                        fontFamily = previewFont,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                icon = { PreferenceRowIcon(icon = Icons.Outlined.TextFields) },
+                                modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.app_font"),
                             )
 
                             PreferenceDivider()
@@ -720,7 +781,7 @@ object AppearancePreferencesScreen : Screen {
                     item {
                         PreferenceSectionHeader(
                             title = stringResource(id = R.string.pref_appearance_category_home),
-                            count = HomeSection.entries.size + 1,
+                            count = HomeSection.entries.size,
                         )
                     }
 
@@ -732,60 +793,6 @@ object AppearancePreferencesScreen : Screen {
                                 isCard = true,
                             ),
                         ) {
-                            val defaultFontLabel = stringResource(id = R.string.pref_appearance_home_font_default)
-                            val fontOptions = remember(customFontEntries) {
-                                listOf("") + customFontEntries.map { it.familyName }
-                            }
-                            if (customFontEntries.isEmpty()) {
-                                Preference(
-                                    title = { Text(text = stringResource(id = R.string.pref_appearance_home_font_title)) },
-                                    summary = {
-                                        Text(
-                                            text = stringResource(id = R.string.pref_appearance_home_font_empty_summary),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    },
-                                    icon = { PreferenceRowIcon(icon = Icons.Outlined.TextFields) },
-                                    onClick = { backstack.add(SubtitlesPreferencesScreen) },
-                                    modifier = Modifier
-                                        .settingsHighlightTarget(highlightState, "appearance.home_font")
-                                        .preferenceItemFocusHighlight(),
-                                )
-                            } else {
-                                ExpressiveListPreference(
-                                    value = if (homeFont in fontOptions) homeFont else "",
-                                    onValueChange = preferences.homeFont::set,
-                                    values = fontOptions,
-                                    valueToText = { familyName ->
-                                        val label = familyName.ifBlank { defaultFontLabel }
-                                        val previewFont = fontFamiliesByName[familyName]
-                                        buildAnnotatedString {
-                                            if (previewFont != null) {
-                                                withStyle(SpanStyle(fontFamily = previewFont)) {
-                                                    append(label)
-                                                }
-                                            } else {
-                                                append(label)
-                                            }
-                                        }
-                                    },
-                                    title = { Text(text = stringResource(id = R.string.pref_appearance_home_font_title)) },
-                                    summary = {
-                                        val displayLabel = homeFont
-                                            .takeIf { it.isNotBlank() && it in fontOptions }
-                                            ?: defaultFontLabel
-                                        val previewFont = fontFamiliesByName[homeFont]
-                                        Text(
-                                            text = displayLabel,
-                                            fontFamily = previewFont,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    },
-                                    icon = { PreferenceRowIcon(icon = Icons.Outlined.TextFields) },
-                                    modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.home_font"),
-                                )
-                            }
-                            PreferenceDivider()
                             Text(
                                 text = stringResource(id = R.string.pref_appearance_home_sections_summary),
                                 style = MaterialTheme.typography.bodyMedium,

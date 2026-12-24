@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -46,12 +47,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.drawToBitmap
 import app.aryan447.mpvium.R
 import app.aryan447.mpvium.domain.streaming.LibraryIndexRepository
 import app.aryan447.mpvium.domain.streaming.StreamingMetadataRepository
 import app.aryan447.mpvium.preferences.AppearancePreferences
+import app.aryan447.mpvium.preferences.SubtitlesPreferences
 import app.aryan447.mpvium.preferences.preference.collectAsState
+import app.aryan447.mpvium.utils.media.loadCustomFontFamily
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.compose.koinInject
 import kotlin.math.hypot
@@ -216,9 +220,12 @@ val LocalAppTheme = staticCompositionLocalOf { AppTheme.Default }
 @Composable
 fun MpviumTheme(content: @Composable () -> Unit) {
     val preferences = koinInject<AppearancePreferences>()
+    val subtitlesPreferences = koinInject<SubtitlesPreferences>()
     val darkMode by preferences.darkMode.collectAsState()
     val amoledMode by preferences.amoledMode.collectAsState()
     val appTheme by preferences.appTheme.collectAsState()
+    val appFont by preferences.appFont.collectAsState()
+    val fontsFolder by subtitlesPreferences.fontsFolder.collectAsState()
     val customThemes by preferences.customThemes.collectAsState()
     val selectedCustomThemeId by preferences.selectedCustomThemeId.collectAsState()
     val customTheme = remember(customThemes, selectedCustomThemeId) {
@@ -226,6 +233,20 @@ fun MpviumTheme(content: @Composable () -> Unit) {
     }
     val darkTheme = isSystemInDarkTheme()
     val context = LocalContext.current
+    var customAppFontFamily by remember { mutableStateOf<FontFamily?>(null) }
+    LaunchedEffect(appFont, fontsFolder) {
+        customAppFontFamily = when {
+            appFont.isBlank() || appFont == "system" -> null
+            else -> loadCustomFontFamily(context, appFont)
+        }
+    }
+    val resolvedTypography = remember(appFont, customAppFontFamily) {
+        when {
+            appFont == "system" -> Typography()
+            customAppFontFamily != null -> Typography().withFontFamily(customAppFontFamily!!)
+            else -> AppTypography
+        }
+    }
 
     val useDarkTheme = when (darkMode) {
         DarkMode.Dark -> true
@@ -368,7 +389,7 @@ fun MpviumTheme(content: @Composable () -> Unit) {
         ThemeTransitionContent {
             MaterialTheme(
                 colorScheme = colorScheme,
-                typography = AppTypography,
+                typography = resolvedTypography,
                 content = content,
                 motionScheme = MotionScheme.expressive(),
             )
