@@ -533,7 +533,6 @@ fun SeekbarWithTimers(
             )
           }
           .pointerInput(scrubTierStepPx) {
-            var lastEmittedDragSec = Int.MIN_VALUE
             detectDragGestures(
               onDragStart = { offset ->
                 val currentDuration = latestDuration
@@ -551,7 +550,6 @@ fun SeekbarWithTimers(
                 verticalDragPx = 0f
                 scrubTier = 0
                 userPosition = dragAnchor
-                lastEmittedDragSec = dragAnchor.roundToInt()
                 scope.launch { animatedPosition.snapTo(dragAnchor) }
                 latestOnValueChange(userPosition)
               },
@@ -561,12 +559,10 @@ fun SeekbarWithTimers(
                 // enterSettling re-bases on the live position at release and
                 // starts the blind hold, so queued scrub intermediates landing
                 // now can't snap the thumb back before the final seek lands.
-                lastEmittedDragSec = Int.MIN_VALUE
                 enterSettling(userPosition)
                 latestOnValueChangeFinished(userPosition)
               },
               onDragCancel = {
-                lastEmittedDragSec = Int.MIN_VALUE
                 enterSettling(userPosition)
                 latestOnValueChangeFinished(userPosition)
               },
@@ -588,11 +584,7 @@ fun SeekbarWithTimers(
                 userPosition =
                   ((anchorFraction + deltaFraction) * currentDuration.toDouble())
                     .toFloat().coerceIn(0f, currentDuration)
-                val newSec = userPosition.roundToInt()
-                if (newSec != lastEmittedDragSec) {
-                  lastEmittedDragSec = newSec
-                  latestOnValueChange(userPosition)
-                }
+                latestOnValueChange(userPosition)
               }
             }
           }

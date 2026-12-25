@@ -739,7 +739,6 @@ class PlayerViewModel(
   val remainingTime: StateFlow<Int> = _remainingTime.asStateFlow()
   private var sleepFadeBaseVolume: Int? = null
   private val pauseDispatcher = Dispatchers.IO.limitedParallelism(1)
-  private val seekDispatcher = Dispatchers.IO.limitedParallelism(1)
   private val pauseSequence = java.util.concurrent.atomic.AtomicLong(0L)
   @Volatile private var pendingPauseTarget: Boolean? = null
   @Volatile private var pendingPauseDeadlineMs: Long = 0L
@@ -967,7 +966,7 @@ class PlayerViewModel(
      * every seek stalls. Dropped intermediates are safe: the scrub preview is
      * local UI state and the release always issues one final exact seek.
      */
-    const val SCRUB_SEEK_THROTTLE_MS = 50L
+    const val SCRUB_SEEK_THROTTLE_MS = 80L
 
     /**
      * Landing tolerance (seconds): on gesture release, mpv is already parked
@@ -2322,7 +2321,6 @@ class PlayerViewModel(
     position: Int,
     isScrubbing: Boolean = false,
     exact: Boolean = false,
-    forceKeyframe: Boolean = false,
   ) {
     cancelClarifyRewind(restoreSubtitles = false)
     if (isScrubbing) {
@@ -2336,85 +2334,55 @@ class PlayerViewModel(
       recordOrClearSeekUndo(preJump, position)
       _lastManualSeekUptimeMs.value = android.os.SystemClock.uptimeMillis()
     }
-    seekToInternal(position, isScrubbing = isScrubbing, exact = exact, forceKeyframe = forceKeyframe)
+    seekToInternal(position, isScrubbing = isScrubbing, exact = exact)
   }
-
-  private var trailingScrubSeekJob: Job? = null
 
   private fun seekToInternal(
     position: Int,
     isScrubbing: Boolean = false,
     exact: Boolean = false,
-    forceKeyframe: Boolean = false,
   ) {
     registerSeekTarget(position.toFloat())
-    trailingScrubSeekJob?.cancel()
-    trailingScrubSeekJob = null
     if (isScrubbing) {
       val now = android.os.SystemClock.uptimeMillis()
-      val remaining = SCRUB_SEEK_THROTTLE_MS - (now - lastScrubSeekUptimeMs)
-      if (remaining > 0L) {
-        val sequence = seekSequence.incrementAndGet()
-        val cachedDuration = duration
-        trailingScrubSeekJob = viewModelScope.launch(seekDispatcher) {
-          delay(remaining)
-          if (sequence != seekSequence.get()) return@launch
-          lastScrubSeekUptimeMs = android.os.SystemClock.uptimeMillis()
-          dispatchAbsoluteSeek(
-            position,
-            isScrubbing = true,
-            sequence = sequence,
-            cachedDuration = cachedDuration,
-            forceExact = exact,
-            forceKeyframe = forceKeyframe,
-          )
-        }
-        return
-      }
+      if (now - lastScrubSeekUptimeMs < SCRUB_SEEK_THROTTLE_MS) return
       lastScrubSeekUptimeMs = now
     }
     val sequence = seekSequence.incrementAndGet()
     val cachedDuration = duration
-    viewModelScope.launch(seekDispatcher) {
-      if (sequence != seekSequence.get()) return@launch
-      dispatchAbsoluteSeek(position, isScrubbing, sequence, cachedDuration, forceExact = exact, forceKeyframe = forceKeyframe)
+    viewModelScope.launch(Dispatchers.IO) {
+      dispatchAbsoluteSeek(position, isScrubbing, sequence, cachedDuration, forceExact = exact)
     }
   }
 
   fun seekToAndResume(
     position: Int,
     exact: Boolean = false,
-    forceKeyframe: Boolean = false,
   ) {
     cancelClarifyRewind(restoreSubtitles = false)
     val preJump = scrubStartPosition ?: pos ?: position
     scrubStartPosition = null
     recordOrClearSeekUndo(preJump, position)
     _lastManualSeekUptimeMs.value = android.os.SystemClock.uptimeMillis()
-    seekToAndResumeInternal(position, exact = exact, forceKeyframe = forceKeyframe)
+    seekToAndResumeInternal(position, exact = exact)
   }
 
   private fun seekToAndResumeInternal(
     position: Int,
     exact: Boolean = false,
-    forceKeyframe: Boolean = false,
   ) {
-    trailingScrubSeekJob?.cancel()
-    trailingScrubSeekJob = null
     registerSeekTarget(position.toFloat())
     val sequence = seekSequence.incrementAndGet()
     val cachedDuration = duration
-    viewModelScope.launch(seekDispatcher) {
-      if (sequence != seekSequence.get()) return@launch
-      val applied = dispatchAbsoluteSeek(
+    viewModelScope.launch(Dispatchers.IO) {
+      dispatchAbsoluteSeek(
         position = position,
         isScrubbing = false,
         sequence = sequence,
         cachedDuration = cachedDuration,
         forceExact = exact,
-        forceKeyframe = forceKeyframe,
       )
-      if (!applied || sequence != seekSequence.get()) return@launch
+      if (sequence != seekSequence.get()) return@launch
       withContext(Dispatchers.Main) {
         applyPauseState(targetPaused = false, manageAudioFocus = true)
       }
@@ -2655,7 +2623,6 @@ class PlayerViewModel(
     sequence: Int,
     cachedDuration: Int?,
     forceExact: Boolean = false,
-    forceKeyframe: Boolean = false,
   ): Boolean {
     if (_isMedia3Active.value) {
       val maxDuration = cachedDuration ?: _durationState.value ?: 0
@@ -2663,7 +2630,7 @@ class PlayerViewModel(
       if (sequence != seekSequence.get()) return false
       _precisePosition.value = clamped.toFloat()
       _posState.value = clamped
-      val exact = !forceKeyframe && (forceExact || playerPreferences.usePreciseSeeking.get() || (maxDuration in 1 until 120))
+      val exact = forceExact || playerPreferences.usePreciseSeeking.get() || (maxDuration in 1 until 120)
       viewModelScope.launch(Dispatchers.Main) {
         val media3 = Media3PlayerHolder.current ?: return@launch
         media3.setScrubbing(isScrubbing)
@@ -2673,7 +2640,6 @@ class PlayerViewModel(
       }
       return true
     }
-    if (sequence != seekSequence.get()) return false
     val maxDuration = cachedDuration ?: MpvPlayer.mpv.getPropertyInt("duration") ?: 0
     var clampedPosition = position.coerceIn(0, maxDuration)
 
@@ -2693,12 +2659,11 @@ class PlayerViewModel(
 
     val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || maxDuration < 120
 
-    // 1. Scrubbing / swipe-to-seek (forceKeyframe): keyframes for instant response
-    //    even when Precise seeking is enabled (overrides global hr-seek in libmpv).
-    // 2. Explicit exact requests (resume/undo/clarify): ALWAYS exact.
-    // 3. Seekbar tap: keyframe by default (or exact if precise seeking is enabled in settings).
+    // 1. Scrubbing (holding finger down): keyframes for smooth continuous scrubbing
+    // 2. Gesture swipe release (forceExact): ALWAYS exact so 5:37 lands on 5:37
+    // 3. Seekbar tap: keyframe by default (or exact if precise seeking is enabled in settings)
     val seekMode = when {
-      isScrubbing || forceKeyframe -> "absolute+keyframes"
+      isScrubbing -> "absolute+keyframes"
       forceExact -> "absolute+exact"
       shouldUsePreciseSeeking -> "absolute+exact"
       else -> "absolute+keyframes"
@@ -2717,7 +2682,7 @@ class PlayerViewModel(
     val cachedDuration = duration
     val cachedPos = pos
     seekCoalesceJob =
-      viewModelScope.launch(seekDispatcher) {
+      viewModelScope.launch(Dispatchers.IO) {
         delay(SEEK_COALESCE_DELAY_MS)
         val toApply = pendingSeekOffset
         pendingSeekOffset = 0

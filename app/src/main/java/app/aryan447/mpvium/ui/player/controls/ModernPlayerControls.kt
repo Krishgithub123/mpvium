@@ -730,7 +730,6 @@ fun ModernPlayerControls(
 
         // Seekbar track and timers
         var wasPlayerAlreadyPaused by remember { mutableStateOf(false) }
-        var isScrubSessionActive by remember { mutableStateOf(false) }
         androidx.compose.foundation.layout.Box(
           modifier = Modifier.onSizeChanged { seekbarSectionHeightPx = it.height },
         ) {
@@ -744,23 +743,15 @@ fun ModernPlayerControls(
           onSeekTo = { target, isScrubbing ->
             resetControlsTimestamp()
             if (isScrubbing) {
-              if (!isScrubSessionActive) {
-                isScrubSessionActive = true
+              if (!isSeeking) {
                 wasPlayerAlreadyPaused = paused
-                if (!wasPlayerAlreadyPaused) {
-                  viewModel.pause(transientPause = true)
-                }
               }
               viewModel.seekTo(target.roundToInt(), isScrubbing = true)
             } else {
-              val wasScrubbing = isScrubSessionActive
-              isScrubSessionActive = false
-              val shouldResume = if (wasScrubbing) !wasPlayerAlreadyPaused else !paused
-              wasPlayerAlreadyPaused = false
-              if (shouldResume) {
-                viewModel.seekToAndResume(target.roundToInt())
-              } else {
+              if (wasPlayerAlreadyPaused || paused) {
                 viewModel.seekTo(target.roundToInt(), isScrubbing = false)
+              } else {
+                viewModel.seekToAndResume(target.roundToInt())
               }
             }
           },
@@ -2118,7 +2109,6 @@ fun ModernSeekbarTrack(
         )
       }
       .pointerInput(scrubTierStepPx) {
-        var lastEmittedDragSec = Int.MIN_VALUE
         detectDragGestures(
           onDragStart = { offset ->
             val currDuration = latestDuration
@@ -2132,14 +2122,12 @@ fun ModernSeekbarTrack(
             verticalDragPx = 0f
             scrubTier = 0
             dragPosition = dragAnchor
-            lastEmittedDragSec = dragAnchor.roundToInt()
             lastScrubChapterIndex = latestChapters.indexOfLast { it.start <= dragPosition }
             latestOnScrubMultiplierChange(1f)
             latestOnDragPositionChange(dragPosition)
             latestOnSeekTo(dragPosition, true)
           },
           onDragEnd = {
-            lastEmittedDragSec = Int.MIN_VALUE
             isDragging = false
             latestOnSeekingChanged(false)
             scrubTier = 0
@@ -2154,7 +2142,6 @@ fun ModernSeekbarTrack(
             }
           },
           onDragCancel = {
-            lastEmittedDragSec = Int.MIN_VALUE
             isDragging = false
             isScrubCancelled = false
             latestOnSeekingChanged(false)
@@ -2162,7 +2149,6 @@ fun ModernSeekbarTrack(
             latestOnScrubMultiplierChange(1f)
             dragPosition = preScrubPosition
             latestOnDragPositionChange(dragPosition)
-            latestOnSeekTo(preScrubPosition, false)
           },
           onDrag = { change, dragAmount ->
             change.consume()
@@ -2174,7 +2160,6 @@ fun ModernSeekbarTrack(
               isScrubCancelled = nowCancelled
               haptic.performHapticFeedback(HapticFeedbackType.LongPress)
               if (nowCancelled) {
-                lastEmittedDragSec = preScrubPosition.roundToInt()
                 latestOnScrubMultiplierChange(1f)
                 latestOnDragPositionChange(preScrubPosition)
                 latestOnSeekTo(preScrubPosition, true)
@@ -2204,11 +2189,7 @@ fun ModernSeekbarTrack(
               haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
             }
             latestOnDragPositionChange(dragPosition)
-            val newSec = dragPosition.roundToInt()
-            if (newSec != lastEmittedDragSec) {
-              lastEmittedDragSec = newSec
-              latestOnSeekTo(dragPosition, true)
-            }
+            latestOnSeekTo(dragPosition, true)
           }
         )
       },

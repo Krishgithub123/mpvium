@@ -365,7 +365,6 @@ fun ZenPlayerControls(
       }
 
       var wasPlayerAlreadyPaused by remember { mutableStateOf(false) }
-      var isScrubSessionActive by remember { mutableStateOf(false) }
       val seekbarPlayedColor = MaterialTheme.colorScheme.primary
 
       val density = LocalDensity.current
@@ -408,20 +407,15 @@ fun ZenPlayerControls(
             onSeekTo = { target, isScrubbing ->
               resetControlsTimestamp()
               if (isScrubbing) {
-                if (!isScrubSessionActive) {
-                  isScrubSessionActive = true
+                if (!isSeeking) {
                   wasPlayerAlreadyPaused = paused
                 }
                 viewModel.seekTo(target.roundToInt(), isScrubbing = true)
               } else {
-                val wasScrubbing = isScrubSessionActive
-                isScrubSessionActive = false
-                val shouldResume = if (wasScrubbing) !wasPlayerAlreadyPaused else !paused
-                wasPlayerAlreadyPaused = false
-                if (shouldResume) {
-                  viewModel.seekToAndResume(target.roundToInt())
-                } else {
+                if (wasPlayerAlreadyPaused || paused) {
                   viewModel.seekTo(target.roundToInt(), isScrubbing = false)
+                } else {
+                  viewModel.seekToAndResume(target.roundToInt())
                 }
               }
             },
@@ -538,20 +532,15 @@ fun ZenPlayerControls(
               onSeekTo = { target, isScrubbing ->
                 resetControlsTimestamp()
                 if (isScrubbing) {
-                  if (!isScrubSessionActive) {
-                    isScrubSessionActive = true
+                  if (!isSeeking) {
                     wasPlayerAlreadyPaused = paused
                   }
                   viewModel.seekTo(target.roundToInt(), isScrubbing = true)
                 } else {
-                  val wasScrubbing = isScrubSessionActive
-                  isScrubSessionActive = false
-                  val shouldResume = if (wasScrubbing) !wasPlayerAlreadyPaused else !paused
-                  wasPlayerAlreadyPaused = false
-                  if (shouldResume) {
-                    viewModel.seekToAndResume(target.roundToInt())
-                  } else {
+                  if (wasPlayerAlreadyPaused || paused) {
                     viewModel.seekTo(target.roundToInt(), isScrubbing = false)
+                  } else {
+                    viewModel.seekToAndResume(target.roundToInt())
                   }
                 }
               },

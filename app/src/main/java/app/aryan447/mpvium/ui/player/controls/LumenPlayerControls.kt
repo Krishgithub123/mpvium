@@ -633,17 +633,14 @@ fun LumenPlayerControls(
                   resetControlsTimestamp()
                   viewModel.seekTo(targetSec, isScrubbing = true)
                 },
-                onSeekFinish = { targetSec, resumePlayback ->
+                onSeekFinish = { targetSec, wasAlreadyPaused ->
                   onSeekingChanged(false)
                   resetControlsTimestamp()
-                  if (resumePlayback) {
-                    viewModel.seekToAndResume(targetSec, exact = false)
+                  if (wasAlreadyPaused || paused) {
+                    viewModel.seekTo(targetSec, isScrubbing = false)
                   } else {
-                    viewModel.seekTo(targetSec, isScrubbing = false, exact = false)
+                    viewModel.seekToAndResume(targetSec)
                   }
-                },
-                onTransientPause = {
-                  if (!paused) viewModel.pause(transientPause = true)
                 },
               )
             }
@@ -915,7 +912,6 @@ private fun LumenTimelineSection(
   onSeekStart: () -> Unit,
   onSeekChange: (Int) -> Unit,
   onSeekFinish: (Int, Boolean) -> Unit,
-  onTransientPause: () -> Unit,
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
@@ -923,10 +919,8 @@ private fun LumenTimelineSection(
   val lumenSeekbarStyle by appearancePreferences.lumenSeekbarStyle.collectAsState()
   val safeDuration = duration.coerceAtLeast(1f)
   var isDragging by remember { mutableStateOf(false) }
+  var hasActiveDragSession by remember { mutableStateOf(false) }
   var dragPosition by remember { mutableFloatStateOf(position) }
-  var dragStartValue by remember { mutableFloatStateOf(position) }
-  var hasPausedForDrag by remember { mutableStateOf(false) }
-  var lastEmittedSecond by remember { mutableIntStateOf(-1) }
   var wasPausedAtDragStart by remember { mutableStateOf(isPaused) }
   var sliderWidthPx by remember { mutableIntStateOf(0) }
 
@@ -941,7 +935,6 @@ private fun LumenTimelineSection(
   val latestOnSeekStart by rememberUpdatedState(onSeekStart)
   val latestOnSeekChange by rememberUpdatedState(onSeekChange)
   val latestOnSeekFinish by rememberUpdatedState(onSeekFinish)
-  val latestOnTransientPause by rememberUpdatedState(onTransientPause)
 
   val displayPos = when {
     isDragging -> dragPosition
@@ -1059,24 +1052,14 @@ private fun LumenTimelineSection(
           if (seeking) {
             if (!isDragging) {
               isDragging = true
+              hasActiveDragSession = true
               settling = false
               settleTarget = Float.NaN
-              dragStartValue = latestPosition
-              hasPausedForDrag = false
               wasPausedAtDragStart = latestIsPaused
-              lastEmittedSecond = -1
               latestOnSeekStart()
             }
-          } else if (isDragging) {
-            val shouldResume = hasPausedForDrag && !wasPausedAtDragStart
-            val finalPos = dragPosition
+          } else {
             isDragging = false
-            hasPausedForDrag = false
-            lastEmittedSecond = -1
-            settling = true
-            settleTarget = finalPos
-            settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
-            latestOnSeekFinish(finalPos.roundToInt(), shouldResume)
           }
         },
         onSeekTo = { target, isScrubbing ->
@@ -1085,32 +1068,21 @@ private fun LumenTimelineSection(
           if (isScrubbing) {
             if (!isDragging) {
               isDragging = true
+              hasActiveDragSession = true
               settling = false
               settleTarget = Float.NaN
-              dragStartValue = clamped
-              hasPausedForDrag = false
               wasPausedAtDragStart = latestIsPaused
-              lastEmittedSecond = -1
               latestOnSeekStart()
             }
-            if (!hasPausedForDrag && kotlin.math.abs(clamped - dragStartValue) >= 0.5f) {
-              hasPausedForDrag = true
-              latestOnTransientPause()
-            }
-            val roundedSec = clamped.roundToInt()
-            if (hasPausedForDrag && roundedSec != lastEmittedSecond) {
-              lastEmittedSecond = roundedSec
-              latestOnSeekChange(roundedSec)
-            }
+            latestOnSeekChange(clamped.roundToInt())
           } else {
-            val shouldResume = if (isDragging) (hasPausedForDrag && !wasPausedAtDragStart) else !latestIsPaused
+            val wasPaused = if (hasActiveDragSession) wasPausedAtDragStart else latestIsPaused
             isDragging = false
-            hasPausedForDrag = false
-            lastEmittedSecond = -1
+            hasActiveDragSession = false
             settling = true
             settleTarget = clamped
             settleUntilMs = android.os.SystemClock.uptimeMillis() + 650L
-            latestOnSeekFinish(clamped.roundToInt(), shouldResume)
+            latestOnSeekFinish(clamped.roundToInt(), wasPaused)
           }
         },
         modifier = Modifier
