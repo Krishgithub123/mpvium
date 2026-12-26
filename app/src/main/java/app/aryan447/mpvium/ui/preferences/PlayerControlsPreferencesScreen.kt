@@ -1,5 +1,6 @@
 package app.aryan447.mpvium.ui.preferences
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TouchApp
@@ -573,6 +575,8 @@ object PlayerControlsPreferencesScreen : Screen {
                     stringResource(id = R.string.pref_appearance_player_ui_background_solid),
                   app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.PROGRESSIVE_BLUR to
                     stringResource(id = R.string.pref_appearance_player_ui_background_blur),
+                  app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.LIGHT to
+                    stringResource(id = R.string.pref_appearance_player_ui_background_light),
                   app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.NONE to
                     stringResource(id = R.string.pref_appearance_player_ui_background_none),
                 )
@@ -589,6 +593,43 @@ object PlayerControlsPreferencesScreen : Screen {
                   equalWidth = true,
                   modifier = Modifier.fillMaxWidth(),
                 )
+              }
+
+              AnimatedVisibility(
+                visible = playerUiBackgroundStyle == app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.LIGHT,
+              ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                  PreferenceDivider()
+                  val playerUiLightOpacity by appearancePrefs.playerUiLightOpacity.collectAsState()
+                  var opacitySliderValue by remember(playerUiLightOpacity) {
+                    mutableStateOf(playerUiLightOpacity.toFloat())
+                  }
+                  SliderPreference(
+                    value = playerUiLightOpacity.toFloat(),
+                    onValueChange = { raw ->
+                      val snapped = (((raw / 10f).roundToInt()) * 10).coerceIn(0, 100)
+                      opacitySliderValue = snapped.toFloat()
+                      appearancePrefs.playerUiLightOpacity.set(snapped)
+                    },
+                    onSliderValueChange = { dragging ->
+                      opacitySliderValue = (((dragging / 10f).roundToInt()) * 10).coerceIn(0, 100).toFloat()
+                    },
+                    sliderValue = opacitySliderValue,
+                    valueRange = 0f..100f,
+                    valueSteps = 9,
+                    icon = { PreferenceRowIcon(icon = Icons.Outlined.Opacity) },
+                    title = {
+                      Text(text = stringResource(id = R.string.pref_appearance_player_ui_light_opacity_title))
+                    },
+                    summary = {
+                      Text(
+                        text = "${opacitySliderValue.roundToInt()}% · ${stringResource(id = R.string.pref_appearance_player_ui_light_opacity_summary)}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    },
+                    modifier = Modifier.settingsHighlightTarget(highlightState, "player.controls.ui_light_opacity"),
+                  )
+                }
               }
             }
 

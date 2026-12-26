@@ -161,6 +161,9 @@ val LocalPlayerUiBackgroundStyle = staticCompositionLocalOf {
   app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.SOLID
 }
 
+@Suppress("CompositionLocalAllowlist")
+val LocalPlayerUiLightOpacity = staticCompositionLocalOf { 50 }
+
 fun <T> playerControlsExitAnimationSpec(): FiniteAnimationSpec<T> =
   tween(
     durationMillis = 300,
@@ -196,6 +199,7 @@ fun PlayerControls(
   val isOverlayLayout = isModern || isZen || isLumen
   val showButtonsBackground by appearancePreferences.playerButtonsBackground.collectAsState()
   val uiBackgroundStyle by appearancePreferences.playerUiBackgroundStyle.collectAsState()
+  val uiLightOpacity by appearancePreferences.playerUiLightOpacity.collectAsState()
   val showUiBackground = uiBackgroundStyle != app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.NONE
   val hideBackground = !showButtonsBackground || !showUiBackground
   val amoledMode by appearancePreferences.amoledMode.collectAsState()
@@ -398,6 +402,7 @@ fun PlayerControls(
     LocalPlayerColors provides playerColorsFor(playerFullColors, modern = isOverlayLayout, darkRoomComfort = darkRoomComfort),
     LocalPlayerLayout provides playerLayout,
     LocalPlayerUiBackgroundStyle provides uiBackgroundStyle,
+    LocalPlayerUiLightOpacity provides uiLightOpacity,
     LocalRippleConfiguration provides playerRippleConfiguration,
     LocalPlayerButtonsClickEvent provides { resetControlsTimestamp = System.currentTimeMillis() },
     LocalContentColor provides Color.White,

@@ -41,6 +41,8 @@ import app.aryan447.mpvium.ui.player.controls.LocalPlayerButtonsClickEvent
 import app.aryan447.mpvium.ui.player.controls.LocalPlayerColors
 import app.aryan447.mpvium.ui.player.controls.LocalPlayerLayout
 import app.aryan447.mpvium.ui.player.controls.LocalPlayerUiBackgroundStyle
+import app.aryan447.mpvium.ui.player.controls.LocalPlayerUiLightOpacity
+import app.aryan447.mpvium.ui.player.controls.components.playerLightBackdropColor
 import app.aryan447.mpvium.ui.theme.spacing
 import app.aryan447.mpvium.ui.utils.tvFocusHighlight
 import org.koin.compose.koinInject
@@ -73,8 +75,10 @@ fun ControlsButton(
   val playerLayout = LocalPlayerLayout.current
   val isModern = playerLayout == PlayerLayout.MODERN || playerLayout == PlayerLayout.ZEN || playerLayout == PlayerLayout.LUMEN
   val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val lightOpacity = LocalPlayerUiLightOpacity.current
   val effectiveHideBackground = hideBackground ?: (!playerButtonsBackground || isModern || uiBgStyle == PlayerUiBackgroundStyle.NONE)
   val useProgressiveBlur = !effectiveHideBackground && !isModern && uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+  val useLightBg = !effectiveHideBackground && !isModern && uiBgStyle == PlayerUiBackgroundStyle.LIGHT
   val colors = LocalPlayerColors.current
 
   val clickEvent = LocalPlayerButtonsClickEvent.current
@@ -85,6 +89,7 @@ fun ControlsButton(
         isModern -> ModernChrome.glyph
         active && effectiveHideBackground -> colors.activeOnVideoContent
         active -> colors.activeContent
+        useLightBg -> Color.White
         effectiveHideBackground -> colors.onVideoIconContent
         else -> colors.controlIconContent
       }
@@ -125,6 +130,7 @@ fun ControlsButton(
         // Modern controls are bare glyphs; only the active dot marks state.
         isModern -> Color.Transparent
         effectiveHideBackground || useProgressiveBlur -> Color.Transparent
+        useLightBg -> playerLightBackdropColor(lightOpacity)
         active -> colors.activeFill
         else -> colors.controlFill
       },
@@ -134,7 +140,7 @@ fun ControlsButton(
     border =
       when {
         isModern -> null
-        effectiveHideBackground || useProgressiveBlur -> null
+        effectiveHideBackground || useProgressiveBlur || useLightBg -> null
         else -> BorderStroke(1.dp, colors.controlBorder)
       },
   ) {

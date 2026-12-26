@@ -184,12 +184,16 @@ fun ZenPlayerControls(
   val startSafeInset = maxOf(navBarLeft, if (isPortrait) 16.dp else 24.dp)
   val endSafeInset = maxOf(navBarRight, if (isPortrait) 16.dp else 24.dp)
 
+  val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val lightOpacity = LocalPlayerUiLightOpacity.current
+  val isLightBg = uiBgStyle == app.aryan447.mpvium.preferences.PlayerUiBackgroundStyle.LIGHT
   val surfaceColor = when {
     !showUiBackground -> Color.Transparent
+    isLightBg -> app.aryan447.mpvium.ui.player.controls.components.playerLightBackdropColor(lightOpacity)
     amoledMode -> Color(0xCC0A0B0E)
     else -> Color(0x9916181D)
   }
-  val borderStroke = if (showUiBackground) BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)) else null
+  val borderStroke = if (showUiBackground && !isLightBg) BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)) else null
 
   // Title starts hidden and resets to hidden whenever controls disappear.
   var isTitleVisible by remember { mutableStateOf(false) }

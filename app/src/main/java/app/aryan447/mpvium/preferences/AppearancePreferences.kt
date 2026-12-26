@@ -154,6 +154,7 @@ class AppearancePreferences(
   val playerButtonsBackground = preferenceStore.getBoolean("player_buttons_background", false)
   val playerUiBackground = preferenceStore.getBoolean("player_ui_background", true)
   val playerUiBackgroundStyle = preferenceStore.getEnum("player_ui_background_style", PlayerUiBackgroundStyle.SOLID)
+  val playerUiLightOpacity = preferenceStore.getInt("player_ui_light_opacity", 50)
   @Deprecated("Use playerButtonsBackground instead")
   val hidePlayerButtonsBackground = preferenceStore.getBoolean("hide_player_buttons_background", false)
   val showUnplayedOldVideoLabel = preferenceStore.getBoolean("show_unplayed_old_video_label", true)
@@ -371,6 +372,7 @@ enum class ZenAlternateActionTrigger {
 enum class PlayerUiBackgroundStyle {
   SOLID,
   PROGRESSIVE_BLUR,
+  LIGHT,
   NONE,
 }
 

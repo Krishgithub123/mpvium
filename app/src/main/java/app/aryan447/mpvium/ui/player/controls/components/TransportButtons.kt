@@ -46,6 +46,7 @@ import app.aryan447.mpvium.ui.player.controls.ModernChrome
 import app.aryan447.mpvium.ui.player.controls.LocalPlayerColors
 import app.aryan447.mpvium.ui.player.controls.LocalPlayerLayout
 import app.aryan447.mpvium.ui.player.controls.LocalPlayerUiBackgroundStyle
+import app.aryan447.mpvium.ui.player.controls.LocalPlayerUiLightOpacity
 import app.aryan447.mpvium.ui.theme.spacing
 import app.aryan447.mpvium.ui.utils.tvFocusHighlight
 
@@ -73,12 +74,17 @@ fun PlayerTransportButton(
   val haptic = LocalHapticFeedback.current
   val colors = LocalPlayerColors.current
   val isModern = LocalPlayerLayout.current == PlayerLayout.MODERN
+  val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val lightOpacity = LocalPlayerUiLightOpacity.current
   val useProgressiveBlur = !hideBackground && !isModern &&
-    LocalPlayerUiBackgroundStyle.current == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+    uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+  val useLightBg = !hideBackground && !isModern &&
+    uiBgStyle == PlayerUiBackgroundStyle.LIGHT
   val interactionSource = remember { MutableInteractionSource() }
   val contentColor =
     when {
       isModern -> ModernChrome.glyph
+      useLightBg -> Color.White
       hideBackground -> colors.onVideoIconContent
       else -> colors.controlIconContent
     }
@@ -113,6 +119,7 @@ fun PlayerTransportButton(
     color =
       when {
         hideBackground || isModern || useProgressiveBlur -> Color.Transparent
+        useLightBg -> playerLightBackdropColor(lightOpacity)
         else -> colors.controlFill
       },
     contentColor = contentColor,
@@ -120,7 +127,7 @@ fun PlayerTransportButton(
     shadowElevation = 0.dp,
     border =
       when {
-        hideBackground || isModern || useProgressiveBlur -> null
+        hideBackground || isModern || useProgressiveBlur || useLightBg -> null
         else -> BorderStroke(1.dp, colors.controlBorder)
       },
   ) {
@@ -167,8 +174,12 @@ fun PlayerPillButton(
   val haptic = LocalHapticFeedback.current
   val colors = LocalPlayerColors.current
   val isModern = LocalPlayerLayout.current == PlayerLayout.MODERN
+  val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val lightOpacity = LocalPlayerUiLightOpacity.current
   val useProgressiveBlur = !hideBackground && !isModern &&
-    LocalPlayerUiBackgroundStyle.current == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+    uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+  val useLightBg = !hideBackground && !isModern &&
+    uiBgStyle == PlayerUiBackgroundStyle.LIGHT
   val interactionSource = remember { MutableInteractionSource() }
   Surface(
     shape = RoundedCornerShape(50),
@@ -176,11 +187,13 @@ fun PlayerPillButton(
       when {
         isModern -> Color.Transparent
         hideBackground || useProgressiveBlur -> Color.Transparent
+        useLightBg -> playerLightBackdropColor(lightOpacity)
         else -> colors.controlFill
       },
     contentColor =
       when {
         isModern -> ModernChrome.glyph
+        useLightBg -> Color.White
         hideBackground -> colors.onVideoContent
         else -> colors.controlContent
       },
@@ -189,7 +202,7 @@ fun PlayerPillButton(
     border =
       when {
         isModern -> null
-        hideBackground || useProgressiveBlur -> null
+        hideBackground || useProgressiveBlur || useLightBg -> null
         else -> BorderStroke(1.dp, colors.controlBorder)
       },
     modifier =
@@ -264,8 +277,12 @@ fun PlayerPlayPauseButton(
   val haptic = LocalHapticFeedback.current
   val colors = LocalPlayerColors.current
   val isModern = LocalPlayerLayout.current == PlayerLayout.MODERN
+  val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val lightOpacity = LocalPlayerUiLightOpacity.current
   val useProgressiveBlur = !hideBackground &&
-    LocalPlayerUiBackgroundStyle.current == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+    uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+  val useLightBg = !hideBackground &&
+    uiBgStyle == PlayerUiBackgroundStyle.LIGHT
 
   Surface(
     modifier =
@@ -297,12 +314,14 @@ fun PlayerPlayPauseButton(
     color =
       when {
         hideBackground || useProgressiveBlur -> Color.Transparent
+        useLightBg -> playerLightBackdropColor(lightOpacity)
         isModern -> ModernChrome.heroFill
         else -> colors.playPauseFill
       },
     contentColor =
       when {
         hideBackground -> if (isModern) ModernChrome.glyph else colors.onVideoIconContent
+        useLightBg -> Color.White
         isModern -> ModernChrome.heroContent
         else -> colors.playPauseContent
       },
@@ -310,7 +329,7 @@ fun PlayerPlayPauseButton(
     shadowElevation = 0.dp,
     border =
       when {
-        hideBackground || useProgressiveBlur -> null
+        hideBackground || useProgressiveBlur || useLightBg -> null
         isModern -> BorderStroke(1.dp, Color.Black.copy(alpha = 0.10f))
         else -> BorderStroke(1.dp, colors.controlBorder)
       },

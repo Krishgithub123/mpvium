@@ -132,6 +132,7 @@ import app.aryan447.mpvium.ui.player.VideoAspect
 import app.aryan447.mpvium.ui.player.controls.components.CustomButtonsRow
 import app.aryan447.mpvium.ui.player.controls.components.IntroSkipChip
 import app.aryan447.mpvium.ui.player.controls.components.PlayerControlBackdropSurface
+import app.aryan447.mpvium.ui.player.controls.components.playerLightBackdropColor
 import app.aryan447.mpvium.ui.player.controls.components.formatPlaybackEndTime
 import app.aryan447.mpvium.ui.theme.LocalGlass
 import app.aryan447.mpvium.ui.theme.playerGlass
@@ -244,22 +245,26 @@ fun LumenPlayerControls(
   // Always maintain high legibility over dark video frames, harmonized with the active M3 scheme.
   val colorScheme = MaterialTheme.colorScheme
   val isSchemeDark = colorScheme.surface.luminance() < 0.5f
-  val useGlass = LocalGlass.current && showUiBackground
   val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val lightOpacity = LocalPlayerUiLightOpacity.current
+  val isLightBg = uiBgStyle == PlayerUiBackgroundStyle.LIGHT
+  val useGlass = LocalGlass.current && showUiBackground && !isLightBg
 
   val dockBaseColor = when {
     !showUiBackground -> Color.Transparent
+    isLightBg -> playerLightBackdropColor(lightOpacity)
     amoledMode -> Color(0xD90A0B0F)
     isSchemeDark -> colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
     else -> Color(0xD916181F)
   }
   val chipSurfaceFill = when {
     !showUiBackground -> Color.Transparent
+    isLightBg -> playerLightBackdropColor(lightOpacity)
     amoledMode -> Color(0xC20D0F14)
     isSchemeDark -> colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
     else -> Color(0xB8181B22)
   }
-  val dockBorder = if (showUiBackground && !useGlass) {
+  val dockBorder = if (showUiBackground && !useGlass && !isLightBg) {
     BorderStroke(1.dp, Color.White.copy(alpha = 0.13f))
   } else {
     null

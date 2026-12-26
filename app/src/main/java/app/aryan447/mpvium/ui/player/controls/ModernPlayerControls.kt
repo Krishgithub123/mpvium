@@ -150,6 +150,7 @@ import app.aryan447.mpvium.ui.player.Sheets
 import app.aryan447.mpvium.ui.player.VideoAspect
 import app.aryan447.mpvium.ui.player.controls.components.CustomButtonsRow
 import app.aryan447.mpvium.ui.player.controls.components.PlayerControlBackdropSurface
+import app.aryan447.mpvium.ui.player.controls.components.playerLightBackdropColor
 import app.aryan447.mpvium.ui.player.controls.components.SeekUndoPill
 import app.aryan447.mpvium.ui.player.controls.components.transportShadow
 import app.aryan447.mpvium.utils.media.EpisodeTitleFormatter
@@ -257,15 +258,19 @@ fun ModernPlayerControls(
   val startSafeInset = maxOf(navBarLeft, if (isPortrait) 16.dp else 24.dp)
   val endSafeInset = maxOf(navBarRight, if (isPortrait) 16.dp else 24.dp)
 
-  val isGlass = LocalGlass.current
+  val uiBgStyle = LocalPlayerUiBackgroundStyle.current
+  val lightOpacity = LocalPlayerUiLightOpacity.current
+  val isLightBg = uiBgStyle == PlayerUiBackgroundStyle.LIGHT
+  val isGlass = LocalGlass.current && !isLightBg
   val surfaceColor = when {
     !showUiBackground -> Color.Transparent
+    isLightBg -> playerLightBackdropColor(lightOpacity)
     isGlass -> playerGlassTint(amoled = amoledMode)
     amoledMode -> Color(0xCC0A0B0E)
     else -> Color(0x9916181D)
   }
   val borderStroke = when {
-    !showUiBackground -> null
+    !showUiBackground || isLightBg -> null
     isGlass -> BorderStroke(1.dp, Color.Transparent)
     else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
   }
@@ -1002,7 +1007,11 @@ fun ModernTopRightControls(
       modifier = Modifier
         .width(volumeWidth)
         .height(42.dp)
-        .playerGlass(RoundedCornerShape(21.dp), enabled = LocalGlass.current, tint = surfaceColor)
+        .playerGlass(
+          RoundedCornerShape(21.dp),
+          enabled = LocalGlass.current && LocalPlayerUiBackgroundStyle.current != PlayerUiBackgroundStyle.LIGHT,
+          tint = surfaceColor,
+        )
         .clip(RoundedCornerShape(21.dp))
         .then(
           if (!isVolumeExpanded) {
@@ -1182,7 +1191,11 @@ fun ModernTopRightControls(
       modifier = Modifier
         .width(brightnessWidth)
         .height(42.dp)
-        .playerGlass(RoundedCornerShape(21.dp), enabled = LocalGlass.current, tint = surfaceColor)
+        .playerGlass(
+          RoundedCornerShape(21.dp),
+          enabled = LocalGlass.current && LocalPlayerUiBackgroundStyle.current != PlayerUiBackgroundStyle.LIGHT,
+          tint = surfaceColor,
+        )
         .clip(RoundedCornerShape(21.dp))
         .then(
           if (!isBrightnessExpanded) {
@@ -1369,6 +1382,8 @@ fun ModernCenterTransportControls(
   val primary = MaterialTheme.colorScheme.primary
   val uiBgStyle = LocalPlayerUiBackgroundStyle.current
   val useProgressiveBlur = uiBgStyle == PlayerUiBackgroundStyle.PROGRESSIVE_BLUR
+  val isLightBg = uiBgStyle == PlayerUiBackgroundStyle.LIGHT
+  val useGlass = LocalGlass.current && !isLightBg
 
   val rewindInteraction = remember { MutableInteractionSource() }
   val isRewindFocused by rewindInteraction.collectIsFocusedAsState()
@@ -1420,18 +1435,18 @@ fun ModernCenterTransportControls(
         .then(
           if (isRewindFocused) {
             Modifier.border(BorderStroke(2.5.dp, primary), CircleShape)
-          } else if (showBackground && LocalGlass.current) {
+          } else if (showBackground && useGlass) {
             Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
-          } else if (showBackground && borderStroke != null) {
+          } else if (showBackground && !isLightBg && borderStroke != null) {
             Modifier.border(borderStroke, CircleShape)
-          } else if (!useProgressiveBlur) {
+          } else if (!useProgressiveBlur && !isLightBg) {
             Modifier.background(brush = transportShadow, shape = CircleShape)
           } else {
             Modifier
           }
         ),
       shape = CircleShape,
-      color = if (isRewindFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !LocalGlass.current) surfaceColor else Color.Transparent,
+      color = if (isRewindFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !useGlass) surfaceColor else Color.Transparent,
     ) {
       PlayerControlBackdropSurface(
         shape = CircleShape,
@@ -1470,18 +1485,18 @@ fun ModernCenterTransportControls(
         .then(
           if (isPlayPauseFocused) {
             Modifier.border(BorderStroke(2.5.dp, primary), CircleShape)
-          } else if (showBackground && LocalGlass.current) {
+          } else if (showBackground && useGlass) {
             Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
-          } else if (showBackground && borderStroke != null) {
+          } else if (showBackground && !isLightBg && borderStroke != null) {
             Modifier.border(borderStroke, CircleShape)
-          } else if (!useProgressiveBlur) {
+          } else if (!useProgressiveBlur && !isLightBg) {
             Modifier.background(brush = transportShadow, shape = CircleShape)
           } else {
             Modifier
           }
         ),
       shape = CircleShape,
-      color = if (isPlayPauseFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !LocalGlass.current) surfaceColor else Color.Transparent,
+      color = if (isPlayPauseFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !useGlass) surfaceColor else Color.Transparent,
     ) {
       PlayerControlBackdropSurface(
         shape = CircleShape,
@@ -1520,18 +1535,18 @@ fun ModernCenterTransportControls(
         .then(
           if (isForwardFocused) {
             Modifier.border(BorderStroke(2.5.dp, primary), CircleShape)
-          } else if (showBackground && LocalGlass.current) {
+          } else if (showBackground && useGlass) {
             Modifier.playerGlass(CircleShape, enabled = true, tint = surfaceColor)
-          } else if (showBackground && borderStroke != null) {
+          } else if (showBackground && !isLightBg && borderStroke != null) {
             Modifier.border(borderStroke, CircleShape)
-          } else if (!useProgressiveBlur) {
+          } else if (!useProgressiveBlur && !isLightBg) {
             Modifier.background(brush = transportShadow, shape = CircleShape)
           } else {
             Modifier
           }
         ),
       shape = CircleShape,
-      color = if (isForwardFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !LocalGlass.current) surfaceColor else Color.Transparent,
+      color = if (isForwardFocused) primary.copy(alpha = 0.25f) else if (showBackground && !useProgressiveBlur && !useGlass) surfaceColor else Color.Transparent,
     ) {
       PlayerControlBackdropSurface(
         shape = CircleShape,
@@ -1681,12 +1696,13 @@ fun ModernBottomActionsPill(
   val videoTracks = viewModel?.videoTracks?.collectAsState()?.value ?: emptyList()
   val showMedia3QualityButton = isMedia3Active && videoTracks.size > 1 && PlayerButton.STREAM_QUALITY !in displayButtons
 
+  val useGlass = LocalGlass.current && LocalPlayerUiBackgroundStyle.current != PlayerUiBackgroundStyle.LIGHT
   PlayerControlBackdropSurface(
     modifier = modifier
       .height(pillHeight)
-      .playerGlass(RoundedCornerShape(pillHeight / 2), enabled = LocalGlass.current, tint = surfaceColor),
+      .playerGlass(RoundedCornerShape(pillHeight / 2), enabled = useGlass, tint = surfaceColor),
     shape = RoundedCornerShape(pillHeight / 2),
-    surfaceColor = if (LocalGlass.current) Color.Transparent else surfaceColor,
+    surfaceColor = if (useGlass) Color.Transparent else surfaceColor,
     borderStroke = borderStroke,
   ) {
     Row(
