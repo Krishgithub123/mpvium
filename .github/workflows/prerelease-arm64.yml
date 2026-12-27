@@ -1,0 +1,82 @@
+name: Pre-release APK (arm64-v8a)
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Generate version metadata
+        run: |
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          COMMIT_COUNT="$(git rev-list --count HEAD)"
+          APP_VERSION="1.7.0-dev.${COMMIT_COUNT}"
+          TAG="v${APP_VERSION}-arm64-${SHORT_SHA}"
+          echo "SHORT_SHA=${SHORT_SHA}" >> "$GITHUB_ENV"
+          echo "COMMIT_COUNT=${COMMIT_COUNT}" >> "$GITHUB_ENV"
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: 17
+          cache: 'gradle'
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Build minified ABI-split standard release APKs
+        run: ./gradlew assembleStandardRelease --parallel -x lintVitalStandardRelease -PciDebugSigning
+
+      - name: Prepare compact arm64-v8a APK
+        run: |
+          set -e
+          mkdir -p dist
+          SRC="app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release.apk"
+          if [ ! -f "$SRC" ]; then
+            echo "Expected arm64-v8a APK not found!"
+            find app/build/outputs/apk -type f -name "*.apk" -exec ls -lh {} +
+            exit 1
+          fi
+          DEST="dist/mpvium-${APP_VERSION}-arm64-v8a.apk"
+          cp "$SRC" "$DEST"
+          SIZE_MB="$(du -h "$DEST" | awk '{print $1}')"
+          SHA256="$(sha256sum "$DEST" | awk '{print $1}')"
+          echo "APK_FILE=${DEST}" >> "$GITHUB_ENV"
+          echo "APK_NAME=$(basename "$DEST")" >> "$GITHUB_ENV"
+          echo "APK_SIZE=${SIZE_MB}" >> "$GITHUB_ENV"
+          echo "APK_SHA256=${SHA256}" >> "$GITHUB_ENV"
+          echo "Built APK sizes:"
+          ls -lh app/build/outputs/apk/standard/release/*.apk
+
+      - name: Publish GitHub Pre-release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "mpvium ${{ env.APP_VERSION }} (arm64-v8a)"
+          prerelease: true
+          make_latest: "false"
+          body: |
+            Minified, resource-shrunk, ABI-split **arm64-v8a** APK built from `${{ env.SHORT_SHA }}` with CI debug signing.
+            Served directly from GitHub Releases CDN (no `.zip`, resumable download).
+
+            | File | Size | SHA-256 |
+            | --- | --- | --- |
+            | `${{ env.APK_NAME }}` | ${{ env.APK_SIZE }} | `${{ env.APK_SHA256 }}` |
+          files: ${{ env.APK_FILE }}
