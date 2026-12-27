@@ -261,7 +261,7 @@ private fun subtitleYInContainer(
     panscan,
     videoZoom,
   )
-  return top + (currentSubPos.coerceIn(0, 110) / 100f) * bandHeight
+  return top + (currentSubPos.coerceIn(1, 100) / 100f) * bandHeight
 }
 
 private fun isSubtitleTouch(
@@ -308,8 +308,8 @@ private const val SubtitleScaleTouchToleranceFraction = 0.14f
 private const val SubtitleScaleTouchMinSlopPx = 72f
 
 /** Limits for the pinch-driven subtitle scale factor. */
-private const val SubtitleScaleMin = 0.25f
-private const val SubtitleScaleMax = 5f
+private const val SubtitleScaleMin = 0.05f
+private const val SubtitleScaleMax = 1f
 
 /** Two-finger double-tap tuning. */
 private const val SubtitleTwoFingerTapMaxDurationMs = 300L
@@ -639,7 +639,7 @@ fun GestureHandler(
                   if (isSubTap) {
                     val actualSubPos = 100
                     MpvPlayer.mpvOrNull?.setPropertyInt("sub-pos", actualSubPos)
-                    MpvPlayer.mpvOrNull?.setPropertyInt("secondary-sub-pos", (actualSubPos - 10).coerceIn(0, 110))
+                    MpvPlayer.mpvOrNull?.setPropertyInt("secondary-sub-pos", (actualSubPos - 10).coerceIn(1, 100))
                     if (subtitlesPreferences.subtitleScope.get() == SubtitleScope.PER_TITLE) {
                       val mediaTitle = viewModel.currentMediaTitle.ifBlank { MpvPlayer.mpvOrNull?.getPropertyString("media-title") ?: "" }
                       val filePath = viewModel.currentFilePath ?: MpvPlayer.mpvOrNull?.getPropertyString("path")
@@ -921,11 +921,11 @@ fun GestureHandler(
                       gestureVideoZoom,
                     )
                     val dragOffset = (change.position.y - startPosition.y) / gestureBandHeight * 100f
-                    val newPos = (subtitleDragStartSubPos + dragOffset).roundToInt().coerceIn(0, 110)
+                    val newPos = (subtitleDragStartSubPos + dragOffset).roundToInt().coerceIn(1, 100)
                     if (newPos != lastSubtitlePos) {
                       lastSubtitlePos = newPos
                       MpvPlayer.mpvOrNull?.setPropertyInt("sub-pos", newPos)
-                      MpvPlayer.mpvOrNull?.setPropertyInt("secondary-sub-pos", (newPos - 10).coerceIn(0, 110))
+                      MpvPlayer.mpvOrNull?.setPropertyInt("secondary-sub-pos", (newPos - 10).coerceIn(1, 100))
                       viewModel.playerUpdate.update { PlayerUpdates.SubtitlePosition(newPos) }
                     }
                     change.consume()
@@ -1554,11 +1554,11 @@ fun GestureHandler(
                 subtitleMode = subtitleTouch
 
                 if (subtitleTouch) {
-                  subtitleStartScale = MpvPlayer.mpvOrNull?.getPropertyDouble("sub-scale")?.toFloat()
-                    ?: subtitlesPreferences.subScale.get()
+                  subtitleStartScale = (MpvPlayer.mpvOrNull?.getPropertyDouble("sub-scale")?.toFloat()
+                    ?: subtitlesPreferences.subScale.get()).coerceIn(SubtitleScaleMin, SubtitleScaleMax)
                   subtitleScale = subtitleStartScale
                   subtitleStartDist = dist.coerceAtLeast(1f)
-                  subtitleLastPercent = (subtitleScale * 100).roundToInt()
+                  subtitleLastPercent = (subtitleScale * 100f).roundToInt().coerceIn(5, 100)
                   subtitleHapticBucket = subtitleLastPercent / 10
                 } else {
                   prevDist = dist
@@ -1576,16 +1576,15 @@ fun GestureHandler(
                 }
 
                 if (subtitleScaleStarted) {
-                  val newScale = (subtitleStartScale.coerceAtLeast(0.01f) * (dist / subtitleStartDist))
-                    .coerceIn(SubtitleScaleMin, SubtitleScaleMax)
-                  if (abs(newScale - subtitleScale) > 0.001f) {
+                  val percent = (subtitleStartScale.coerceIn(SubtitleScaleMin, SubtitleScaleMax) * (dist / subtitleStartDist) * 100f)
+                    .roundToInt()
+                    .coerceIn(5, 100)
+                  val newScale = percent / 100f
+                  if (percent != subtitleLastPercent) {
                     subtitleScale = newScale
+                    subtitleLastPercent = percent
                     MpvPlayer.mpvOrNull?.setPropertyFloat("sub-scale", newScale)
-                    val percent = (newScale * 100).roundToInt()
-                    if (percent != subtitleLastPercent) {
-                      subtitleLastPercent = percent
-                      viewModel.playerUpdate.update { PlayerUpdates.SubtitleScale(percent) }
-                    }
+                    viewModel.playerUpdate.update { PlayerUpdates.SubtitleScale(percent) }
                     val bucket = percent / 10
                     if (bucket != subtitleHapticBucket) {
                       subtitleHapticBucket = bucket

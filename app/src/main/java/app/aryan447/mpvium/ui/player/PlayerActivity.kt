@@ -1159,9 +1159,11 @@ class PlayerActivity :
       val key = subtitleProfileRepository.resolveKey(fileName, intent.data?.path ?: intent.data?.toString())
       val profile = subtitleProfileRepository.getProfile(key)
       if (profile != null) {
-        MpvConfigWriter.setPropertyFloat("sub-scale", profile.subScale)
-        MpvConfigWriter.setPropertyInt("sub-pos", profile.subPos)
-        MpvConfigWriter.setPropertyInt("secondary-sub-pos", (profile.subPos - 10).coerceIn(0, 110))
+        val clampedScale = profile.subScale.coerceIn(0.05f, 1f)
+        val clampedPos = profile.subPos.coerceIn(1, 100)
+        MpvConfigWriter.setPropertyFloat("sub-scale", clampedScale)
+        MpvConfigWriter.setPropertyInt("sub-pos", clampedPos)
+        MpvConfigWriter.setPropertyInt("secondary-sub-pos", (clampedPos - 10).coerceIn(1, 100))
       }
     }
     applyDecoderOptionsBeforeLoadfile()
@@ -2734,20 +2736,20 @@ class PlayerActivity :
       val key = subtitleProfileRepository.resolveKey(fileName, filePath)
       val profile = subtitleProfileRepository.getProfile(key)
       if (profile != null) {
-        effectiveScale = profile.subScale
-        effectivePos = profile.subPos
+        effectiveScale = profile.subScale.coerceIn(0.05f, 1f)
+        effectivePos = profile.subPos.coerceIn(1, 100)
       } else {
-        effectiveScale = subtitlesPreferences.subScale.get()
-        effectivePos = subtitlesPreferences.subPos.get()
+        effectiveScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f)
+        effectivePos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
       }
     } else {
-      effectiveScale = subtitlesPreferences.subScale.get()
-      effectivePos = subtitlesPreferences.subPos.get()
+      effectiveScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f)
+      effectivePos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
     }
 
     MpvConfigWriter.setPropertyFloat("sub-scale", effectiveScale)
     MpvConfigWriter.setPropertyInt("sub-pos", effectivePos)
-    MpvConfigWriter.setPropertyInt("secondary-sub-pos", (effectivePos - 10).coerceIn(0, 110))
+    MpvConfigWriter.setPropertyInt("secondary-sub-pos", (effectivePos - 10).coerceIn(1, 100))
 
     Log.d(TAG, "Applied subtitle preferences")
   }
@@ -4698,11 +4700,11 @@ class PlayerActivity :
     if (subtitlesPreferences.subtitleScope.get() == SubtitleScope.PER_TITLE && fileName.isNotBlank()) {
       val key = subtitleProfileRepository.resolveKey(fileName, uri.path ?: uri.toString())
       val profile = subtitleProfileRepository.getProfile(key)
-      val pos = profile?.subPos ?: subtitlesPreferences.subPos.get()
-      val scale = profile?.subScale ?: subtitlesPreferences.subScale.get()
+      val pos = (profile?.subPos ?: subtitlesPreferences.subPos.get()).coerceIn(1, 100)
+      val scale = (profile?.subScale ?: subtitlesPreferences.subScale.get()).coerceIn(0.05f, 1f)
       MpvConfigWriter.setPropertyFloat("sub-scale", scale)
       MpvConfigWriter.setPropertyInt("sub-pos", pos)
-      MpvConfigWriter.setPropertyInt("secondary-sub-pos", (pos - 10).coerceIn(0, 110))
+      MpvConfigWriter.setPropertyInt("secondary-sub-pos", (pos - 10).coerceIn(1, 100))
     }
 
     if (isMedia3Engine) {

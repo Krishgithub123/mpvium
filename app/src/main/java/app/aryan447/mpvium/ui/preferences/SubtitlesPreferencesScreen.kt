@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Layers
@@ -89,9 +90,11 @@ import com.github.k1rakishou.fsaf.FileManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 import me.zhanghai.compose.preference.Preference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
+import me.zhanghai.compose.preference.SliderPreference
 import me.zhanghai.compose.preference.TextFieldPreference
 import org.koin.compose.koinInject
 
@@ -340,6 +343,59 @@ object SubtitlesPreferencesScreen : Screen {
                 },
                 icon = {
                   PreferenceRowIcon(icon = Icons.Outlined.Fullscreen)
+                },
+              )
+
+              PreferenceDivider()
+
+              val subScale by preferences.subScale.collectAsState()
+              val savedSizePercent = remember(subScale) {
+                (((subScale * 100f) / SubtitlesPreferences.SUB_SCALE_DEFAULT_STEP_PERCENT).roundToInt() *
+                  SubtitlesPreferences.SUB_SCALE_DEFAULT_STEP_PERCENT)
+                  .coerceIn(
+                    SubtitlesPreferences.MIN_SUB_SCALE_PERCENT,
+                    SubtitlesPreferences.MAX_SUB_SCALE_PERCENT,
+                  )
+              }
+              var sizeSliderPercent by remember(savedSizePercent) {
+                mutableStateOf(savedSizePercent.toFloat())
+              }
+              SliderPreference(
+                modifier = Modifier.settingsHighlightTarget(
+                  state = highlightState,
+                  key = "subtitles.default_size",
+                ),
+                value = savedSizePercent.toFloat(),
+                onValueChange = { raw ->
+                  val snapped = (((raw / SubtitlesPreferences.SUB_SCALE_DEFAULT_STEP_PERCENT).roundToInt()) *
+                    SubtitlesPreferences.SUB_SCALE_DEFAULT_STEP_PERCENT)
+                    .coerceIn(
+                      SubtitlesPreferences.MIN_SUB_SCALE_PERCENT,
+                      SubtitlesPreferences.MAX_SUB_SCALE_PERCENT,
+                    )
+                  sizeSliderPercent = snapped.toFloat()
+                  preferences.subScale.set(snapped / 100f)
+                },
+                onSliderValueChange = { dragging ->
+                  val snapped = (((dragging / SubtitlesPreferences.SUB_SCALE_DEFAULT_STEP_PERCENT).roundToInt()) *
+                    SubtitlesPreferences.SUB_SCALE_DEFAULT_STEP_PERCENT)
+                    .coerceIn(
+                      SubtitlesPreferences.MIN_SUB_SCALE_PERCENT,
+                      SubtitlesPreferences.MAX_SUB_SCALE_PERCENT,
+                    )
+                  sizeSliderPercent = snapped.toFloat()
+                },
+                sliderValue = sizeSliderPercent,
+                valueRange = SubtitlesPreferences.MIN_SUB_SCALE_PERCENT.toFloat()..SubtitlesPreferences.MAX_SUB_SCALE_PERCENT.toFloat(),
+                valueSteps = ((SubtitlesPreferences.MAX_SUB_SCALE_PERCENT - SubtitlesPreferences.MIN_SUB_SCALE_PERCENT) /
+                  SubtitlesPreferences.SUB_SCALE_DEFAULT_STEP_PERCENT) - 1,
+                icon = { PreferenceRowIcon(icon = Icons.Outlined.FormatSize) },
+                title = { Text(stringResource(R.string.pref_subtitles_default_size_title)) },
+                summary = {
+                  Text(
+                    text = "${sizeSliderPercent.roundToInt()}% · ${stringResource(R.string.pref_subtitles_default_size_summary)}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
                 },
               )
 

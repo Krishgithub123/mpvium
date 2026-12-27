@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -185,6 +187,7 @@ object StreamingHomeScreen : Screen {
     val showSpeedBinge by appearancePreferences.showSpeedBinge.collectAsState()
     val showFeaturedHero by appearancePreferences.showFeaturedHero.collectAsState()
     val showPosterRatings by appearancePreferences.showPosterRatings.collectAsState()
+    val homeDoodleBackground by appearancePreferences.homeDoodleBackground.collectAsState()
     val homeSectionOrder by appearancePreferences.homeSectionOrder.collectAsState()
     val showContinueWatching by appearancePreferences.showContinueWatching.collectAsState()
     val showContinueListening by appearancePreferences.showContinueListening.collectAsState()
@@ -261,6 +264,9 @@ object StreamingHomeScreen : Screen {
           .fillMaxSize()
           .padding(innerPadding),
       ) {
+        if (homeDoodleBackground) {
+          CinemaDoodleBackground(modifier = Modifier.fillMaxSize())
+        }
         PullRefreshBox(
           isRefreshing = isRefreshing,
           onRefresh = { viewModel.refresh() },
@@ -1539,5 +1545,58 @@ private fun themeBadgeLabel(): String? {
     AppTheme.Cinema -> "CINEMA"
     AppTheme.NoirCinema -> "NOIR"
     else -> null
+  }
+}
+
+@Composable
+private fun CinemaDoodleBackground(modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val surfaceColor = MaterialTheme.colorScheme.background
+  val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+  val isDark = surfaceColor.luminance() < 0.5f
+  val tintAlpha = if (isDark) 0.085f else 0.075f
+  val tintArgb = android.graphics.Color.argb(
+    (tintAlpha * 255f).toInt(),
+    (onSurfaceColor.red * 255f).toInt(),
+    (onSurfaceColor.green * 255f).toInt(),
+    (onSurfaceColor.blue * 255f).toInt(),
+  )
+  val tileSizePx = with(density) { 260.dp.toPx() }
+  val bitmap = remember(context) {
+    android.graphics.BitmapFactory.decodeResource(
+      context.resources,
+      R.drawable.cinema_doodle_pattern,
+    )
+  }
+  val paint = remember(bitmap, tileSizePx, tintArgb) {
+    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+      if (bitmap != null) {
+        val shader = android.graphics.BitmapShader(
+          bitmap,
+          android.graphics.Shader.TileMode.REPEAT,
+          android.graphics.Shader.TileMode.REPEAT,
+        )
+        val matrix = android.graphics.Matrix()
+        val scale = tileSizePx / bitmap.width.coerceAtLeast(1).toFloat()
+        matrix.setScale(scale, scale)
+        shader.setLocalMatrix(matrix)
+        this.shader = shader
+      }
+      colorFilter = android.graphics.PorterDuffColorFilter(
+        tintArgb,
+        android.graphics.PorterDuff.Mode.SRC_IN,
+      )
+    }
+  }
+  androidx.compose.foundation.Canvas(modifier = modifier) {
+    if (bitmap == null) return@Canvas
+    drawContext.canvas.nativeCanvas.drawRect(
+      0f,
+      0f,
+      size.width,
+      size.height,
+      paint,
+    )
   }
 }

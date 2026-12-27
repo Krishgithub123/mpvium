@@ -39,6 +39,7 @@ import app.aryan447.mpvium.ui.theme.spacing
 import `is`.xyz.mpv.MPV
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import app.aryan447.mpvium.ui.preferences.HapticSwitchPreference
 import org.koin.compose.koinInject
@@ -95,11 +96,22 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
         )
         val subScale by MpvPlayer.mpv.propFlow<Float>("sub-scale").collectAsState()
         val subPos by MpvPlayer.mpv.propFlow<Int>("sub-pos").collectAsState()
+        val currentScalePercent = ((subScale ?: preferences.subScale.get()) * 100f)
+          .roundToInt()
+          .coerceIn(
+            SubtitlesPreferences.MIN_SUB_SCALE_PERCENT,
+            SubtitlesPreferences.MAX_SUB_SCALE_PERCENT,
+          )
         SliderItem(
           label = stringResource(R.string.player_sheets_sub_scale),
-          value = subScale ?: preferences.subScale.get(),
-          valueText = (subScale ?: preferences.subScale.get()).toFixed(2).toString(),
-          onChange = {
+          value = currentScalePercent.toFloat(),
+          valueText = "$currentScalePercent%",
+          onChange = { raw ->
+            val percent = raw.roundToInt().coerceIn(
+              SubtitlesPreferences.MIN_SUB_SCALE_PERCENT,
+              SubtitlesPreferences.MAX_SUB_SCALE_PERCENT,
+            )
+            val newScale = percent / 100f
             if (preferences.subtitleScope.get() == SubtitleScope.PER_TITLE) {
               val mediaTitle = MpvPlayer.mpv.getPropertyString("force-media-title")
                 ?.takeIf { it.isNotBlank() }
@@ -107,16 +119,19 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
                 ?: ""
               val path = MpvPlayer.mpv.getPropertyString("path")
               val key = subtitleProfileRepository.resolveKey(mediaTitle, path)
-              val currentPos = MpvPlayer.mpv.getPropertyInt("sub-pos") ?: preferences.subPos.get()
+              val currentPos = (MpvPlayer.mpv.getPropertyInt("sub-pos") ?: preferences.subPos.get())
+                .coerceIn(SubtitlesPreferences.MIN_SUB_POS, SubtitlesPreferences.MAX_SUB_POS)
               coroutineScope.launch(Dispatchers.IO) {
-                subtitleProfileRepository.saveProfile(key, subPos = currentPos, subScale = it)
+                subtitleProfileRepository.saveProfile(key, subPos = currentPos, subScale = newScale)
               }
             } else {
-              preferences.subScale.set(it)
+              preferences.subScale.set(newScale)
             }
-            MpvPlayer.mpv.setPropertyFloat("sub-scale", it)
+            MpvPlayer.mpv.setPropertyFloat("sub-scale", newScale)
           },
-          max = 5f,
+          min = SubtitlesPreferences.MIN_SUB_SCALE_PERCENT.toFloat(),
+          max = SubtitlesPreferences.MAX_SUB_SCALE_PERCENT.toFloat(),
+          steps = SubtitlesPreferences.MAX_SUB_SCALE_PERCENT - SubtitlesPreferences.MIN_SUB_SCALE_PERCENT - 1,
           icon = {
             Icon(
               Icons.Default.FormatSize,
@@ -125,11 +140,17 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
           },
         )
         val persistSubPos by preferences.persistSubPos.collectPreferenceAsState()
+        val currentSubPos = (subPos ?: preferences.subPos.get())
+          .coerceIn(SubtitlesPreferences.MIN_SUB_POS, SubtitlesPreferences.MAX_SUB_POS)
         SliderItem(
           label = stringResource(R.string.player_sheets_sub_position),
-          value = subPos ?: preferences.subPos.get(),
-          valueText = (subPos ?: preferences.subPos.get()).toString(),
-          onChange = {
+          value = currentSubPos.toFloat(),
+          valueText = currentSubPos.toString(),
+          onChange = { raw ->
+            val clampedPos = raw.roundToInt().coerceIn(
+              SubtitlesPreferences.MIN_SUB_POS,
+              SubtitlesPreferences.MAX_SUB_POS,
+            )
             if (preferences.subtitleScope.get() == SubtitleScope.PER_TITLE) {
               val mediaTitle = MpvPlayer.mpv.getPropertyString("force-media-title")
                 ?.takeIf { it.isNotBlank() }
@@ -137,17 +158,20 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
                 ?: ""
               val path = MpvPlayer.mpv.getPropertyString("path")
               val key = subtitleProfileRepository.resolveKey(mediaTitle, path)
-              val currentScale = MpvPlayer.mpv.getPropertyFloat("sub-scale") ?: preferences.subScale.get()
+              val currentScale = (MpvPlayer.mpv.getPropertyFloat("sub-scale") ?: preferences.subScale.get())
+                .coerceIn(SubtitlesPreferences.MIN_SUB_SCALE, SubtitlesPreferences.MAX_SUB_SCALE)
               coroutineScope.launch(Dispatchers.IO) {
-                subtitleProfileRepository.saveProfile(key, subPos = it, subScale = currentScale)
+                subtitleProfileRepository.saveProfile(key, subPos = clampedPos, subScale = currentScale)
               }
             } else if (persistSubPos) {
-              preferences.subPos.set(it)
+              preferences.subPos.set(clampedPos)
             }
-            MpvPlayer.mpv.setPropertyInt("sub-pos", it)
-            MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (it - 10).coerceIn(0, 110))
+            MpvPlayer.mpv.setPropertyInt("sub-pos", clampedPos)
+            MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (clampedPos - 10).coerceIn(1, 100))
           },
-          max = 150,
+          min = SubtitlesPreferences.MIN_SUB_POS.toFloat(),
+          max = SubtitlesPreferences.MAX_SUB_POS.toFloat(),
+          steps = SubtitlesPreferences.MAX_SUB_POS - SubtitlesPreferences.MIN_SUB_POS - 1,
           icon = {
             Icon(
               Icons.Default.AlignVerticalCenter,
@@ -181,11 +205,17 @@ fun SubtitlesMiscellaneousCard(modifier: Modifier = Modifier) {
                   subtitleProfileRepository.deleteProfile(key)
                 }
               }
-              preferences.subPos.deleteAndGet().let {
+              preferences.subPos.deleteAndGet().coerceIn(
+                SubtitlesPreferences.MIN_SUB_POS,
+                SubtitlesPreferences.MAX_SUB_POS,
+              ).let {
                 MpvPlayer.mpv.setPropertyInt("sub-pos", it)
-                MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (it - 10).coerceIn(0, 110))
+                MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (it - 10).coerceIn(1, 100))
               }
-              preferences.subScale.deleteAndGet().let {
+              preferences.subScale.deleteAndGet().coerceIn(
+                SubtitlesPreferences.MIN_SUB_SCALE,
+                SubtitlesPreferences.MAX_SUB_SCALE,
+              ).let {
                 MpvPlayer.mpv.setPropertyFloat("sub-scale", it)
               }
               val defaultOverride = preferences.overrideAssSubs.deleteAndGet()

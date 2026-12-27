@@ -36,6 +36,23 @@ class SubtitlesPreferences(
 
   val justification = preferenceStore.getEnum("sub_justify", SubtitleJustification.Auto)
   val subPos = preferenceStore.getInt("sub_pos", 100)
+
+  init {
+    if (subScale.isSet()) {
+      val current = subScale.get()
+      val clamped = current.coerceIn(MIN_SUB_SCALE, MAX_SUB_SCALE)
+      if (clamped != current) {
+        subScale.set(clamped)
+      }
+    }
+    if (subPos.isSet()) {
+      val currentPos = subPos.get()
+      val clampedPos = currentPos.coerceIn(MIN_SUB_POS, MAX_SUB_POS)
+      if (clampedPos != currentPos) {
+        subPos.set(clampedPos)
+      }
+    }
+  }
   val persistSubPos = preferenceStore.getBoolean("sub_persist_pos", true)
   val autoPositionAboveSeekbar = preferenceStore.getBoolean("sub_auto_position_above_seekbar", true)
   val muteAwareCaptions = preferenceStore.getBoolean("sub_mute_aware_captions", false)
@@ -63,6 +80,16 @@ class SubtitlesPreferences(
 
   // Explain feature: also translate looked-up words. Empty = system language.
   val explainTranslationLang = preferenceStore.getString("explain_translation_lang", "")
+
+  companion object {
+    const val MIN_SUB_SCALE_PERCENT = 5
+    const val MAX_SUB_SCALE_PERCENT = 100
+    const val SUB_SCALE_DEFAULT_STEP_PERCENT = 5
+    const val MIN_SUB_SCALE = MIN_SUB_SCALE_PERCENT / 100f
+    const val MAX_SUB_SCALE = MAX_SUB_SCALE_PERCENT / 100f
+    const val MIN_SUB_POS = 1
+    const val MAX_SUB_POS = 100
+  }
 }
 
 enum class SubtitleJustification(

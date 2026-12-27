@@ -292,8 +292,8 @@ class SubtitleProfileRepository(
     val canonical = canonicalKey(key)
     val existing = memoryCache[canonical]
     val profile = SubtitleProfile(
-      subPos = subPos,
-      subScale = subScale,
+      subPos = subPos.coerceIn(1, 100),
+      subScale = subScale.coerceIn(0.05f, 1f),
       updatedAt = System.currentTimeMillis(),
       preferredAudioLang = existing?.preferredAudioLang,
       preferredSubLang = existing?.preferredSubLang,

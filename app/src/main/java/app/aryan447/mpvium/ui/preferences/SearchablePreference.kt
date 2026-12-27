@@ -155,6 +155,14 @@ object SearchablePreferences {
                 screen = AppearancePreferencesScreen,
             ))
             add(SearchablePreference(
+                key = "appearance.home_doodle_background",
+                titleRes = R.string.pref_appearance_home_doodle_title,
+                summaryRes = R.string.pref_appearance_home_doodle_summary,
+                keywords = listOf("doodle", "background", "wallpaper", "cinema", "movie", "pattern", "home", "whatsapp"),
+                category = "Appearance",
+                screen = AppearancePreferencesScreen,
+            ))
+            add(SearchablePreference(
                 key = "appearance.rating_source",
                 titleRes = R.string.pref_appearance_rating_source_title,
                 summaryRes = R.string.pref_appearance_show_poster_ratings_summary,
@@ -824,6 +832,14 @@ object SearchablePreferences {
                 titleRes = R.string.player_sheets_sub_scale_by_window,
                 summaryRes = R.string.player_sheets_sub_scale_by_window_summary,
                 keywords = listOf("scale", "window", "subtitle", "size", "resize", "fit"),
+                category = "Subtitles",
+                screen = SubtitlesPreferencesScreen,
+            ))
+            add(SearchablePreference(
+                key = "subtitles.default_size",
+                titleRes = R.string.pref_subtitles_default_size_title,
+                summaryRes = R.string.pref_subtitles_default_size_summary,
+                keywords = listOf("default", "subtitle", "size", "scale", "percent", "5", "100"),
                 category = "Subtitles",
                 screen = SubtitlesPreferencesScreen,
             ))

@@ -420,8 +420,9 @@ class MPVView(
     val borderSize = subtitlesPreferences.borderSize.get().toString()
     val borderStyle = subtitlesPreferences.borderStyle.get().value
     val shadowOffset = subtitlesPreferences.shadowOffset.get().toString()
-    val subPos = subtitlesPreferences.subPos.get().toString()
-    val subScale = subtitlesPreferences.subScale.get().toString()
+    val clampedSubPos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
+    val subPos = clampedSubPos.toString()
+    val subScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f).toString()
 
     MpvConfigWriter.setOptionString("sub-font-size", fontSize)
     MpvConfigWriter.setOptionString("sub-bold", bold)
@@ -450,7 +451,7 @@ class MPVView(
     // Position secondary subtitle at bottom (just above primary) to keep all non-ASS subs at bottom
     // Primary is at subPos (default 100). Secondary is placed slightly above to avoid exact overlap
     // For ASS subtitles with override disabled, mpv respects the ASS file's native positioning
-    val secondaryPos = (subPos.toIntOrNull() ?: 100).let { (it - 10).coerceIn(0, 100) }.toString()
+    val secondaryPos = (clampedSubPos - 10).coerceIn(1, 100).toString()
     MpvConfigWriter.setOptionString("secondary-sub-pos", secondaryPos)
 
     val scaleByWindow = if (subtitlesPreferences.scaleByWindow.get()) "yes" else "no"

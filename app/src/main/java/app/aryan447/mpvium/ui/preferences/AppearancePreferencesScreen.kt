@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.WrapText
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -880,6 +881,24 @@ object AppearancePreferencesScreen : Screen {
                                 isCard = true,
                             ),
                         ) {
+                            val homeDoodleBackground by preferences.homeDoodleBackground.collectAsState()
+                            HapticSwitchPreference(
+                                modifier = Modifier.settingsHighlightTarget(
+                                    state = highlightState,
+                                    key = "appearance.home_doodle_background",
+                                ),
+                                value = homeDoodleBackground,
+                                onValueChange = { preferences.homeDoodleBackground.set(it) },
+                                title = { Text(stringResource(id = R.string.pref_appearance_home_doodle_title)) },
+                                summary = {
+                                    Text(
+                                        text = stringResource(id = R.string.pref_appearance_home_doodle_summary),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                icon = { PreferenceRowIcon(icon = Icons.Outlined.Wallpaper) },
+                            )
+                            PreferenceDivider()
                             Text(
                                 text = stringResource(id = R.string.pref_appearance_home_sections_summary),
                                 style = MaterialTheme.typography.bodyMedium,

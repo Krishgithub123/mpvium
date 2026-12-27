@@ -132,16 +132,22 @@ private fun readCurrentVideoAspect(): Double? {
 
 private fun applyMpvSubPosFloat(pos: Float) {
   if (!MpvPlayer.isReady) return
-  val clamped = pos.coerceIn(0f, 150f)
+  val clamped = pos.coerceIn(
+    app.aryan447.mpvium.preferences.SubtitlesPreferences.MIN_SUB_POS.toFloat(),
+    app.aryan447.mpvium.preferences.SubtitlesPreferences.MAX_SUB_POS.toFloat(),
+  )
   MpvPlayer.mpv.setPropertyFloat("sub-pos", clamped)
-  MpvPlayer.mpv.setPropertyFloat("secondary-sub-pos", (clamped - 10f).coerceIn(0f, 110f))
+  MpvPlayer.mpv.setPropertyFloat("secondary-sub-pos", (clamped - 10f).coerceIn(1f, 100f))
 }
 
 private fun applyMpvSubPosInt(pos: Int) {
   if (!MpvPlayer.isReady) return
-  val clamped = pos.coerceIn(0, 150)
+  val clamped = pos.coerceIn(
+    app.aryan447.mpvium.preferences.SubtitlesPreferences.MIN_SUB_POS,
+    app.aryan447.mpvium.preferences.SubtitlesPreferences.MAX_SUB_POS,
+  )
   MpvPlayer.mpv.setPropertyInt("sub-pos", clamped)
-  MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (clamped - 10).coerceIn(0, 110))
+  MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (clamped - 10).coerceIn(1, 100))
 }
 
 /**

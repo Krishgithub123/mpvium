@@ -142,7 +142,10 @@ fun SubtitleScalePlayerUpdate(
   modifier: Modifier = Modifier,
 ) {
   val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-  val scaleMultiplier = java.lang.String.format(java.util.Locale.US, "%.2f×", scalePercent / 100f)
+  val clampedPercent = scalePercent.coerceIn(
+    app.aryan447.mpvium.preferences.SubtitlesPreferences.MIN_SUB_SCALE_PERCENT,
+    app.aryan447.mpvium.preferences.SubtitlesPreferences.MAX_SUB_SCALE_PERCENT,
+  )
   PlayerUpdate(
     shape = RoundedCornerShape(20.dp),
     modifier = modifier,
@@ -164,9 +167,9 @@ fun SubtitleScalePlayerUpdate(
         )
         Text(
           text = if (isReset) {
-            stringResource(R.string.subtitle_size_reset, scalePercent)
+            stringResource(R.string.subtitle_size_reset, clampedPercent)
           } else {
-            stringResource(R.string.subtitle_size_multiplier_format, scaleMultiplier)
+            stringResource(R.string.subtitle_size_format, clampedPercent)
           },
           fontFamily = FontFamily.Monospace,
           fontWeight = FontWeight.Bold,

@@ -166,10 +166,10 @@ fun PlayerSheets(
           val key = subtitleProfileRepository.resolveKey(mediaTitle, filePath)
           coroutineScope.launch(Dispatchers.IO) {
             subtitleProfileRepository.deleteProfile(key)
-            val defaultPos = subtitlesPreferences.subPos.get()
-            val defaultScale = subtitlesPreferences.subScale.get()
+            val defaultPos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
+            val defaultScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f)
             MpvPlayer.mpv.setPropertyInt("sub-pos", defaultPos)
-            MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (defaultPos - 10).coerceIn(0, 110))
+            MpvPlayer.mpv.setPropertyInt("secondary-sub-pos", (defaultPos - 10).coerceIn(1, 100))
             MpvPlayer.mpv.setPropertyFloat("sub-scale", defaultScale)
             withContext(Dispatchers.Main) {
               android.widget.Toast.makeText(
