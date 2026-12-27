@@ -67,8 +67,8 @@
 - Added the **Lumen** player layout in Settings → Player controls → Layout Style with a minimalist Material 3 floating dock, smooth timeline slider with chapter markers and scrub preview, morphing play/pause button, inline tabular timers, and balanced portrait, landscape, and TV controls.
 - Player UI background option in Settings → Player controls → Appearance to choose between Glass, Blur, Light, and None across Modern, Zen, Lumen, and Classic layouts.
 - Added a borderless **Light** player button background option with a **Light background opacity** slider (0%–100% in 10% steps) that appears when **Light** is selected.
-- Added **Default subtitle size** in Settings → Subtitles (5%–100% in 5% steps), switched pinch-to-resize and the in-player subtitle scale slider to 1% integer `%` steps (`5%`–`100%`, replacing `×`), and limited subtitle vertical position to `1`–`100`.
-- Added an optional **Cinema doodle background** toggle in Settings → Appearance → Home to show a subtle seamless movie-themed doodle pattern behind Home in light and dark themes.
+- Added **Default subtitle size** in Settings → Subtitles (`20%`–`150%` in `5%` steps), switched pinch-to-resize and the in-player subtitle scale slider to `1%` integer `%` steps (`20%`–`150%`, replacing `×`), and limited subtitle vertical position to `1`–`100`.
+- Added an optional **Cinema doodle background** toggle in Settings → Appearance → Home with a conditional **Doodle opacity** slider (`1%`–`100%`, default `10%`) to show a subtle seamless movie-themed doodle pattern behind Home in light and dark themes.
 - Automatically lift subtitles above the seekbar and playback controls when the player UI is visible and subtitles fall below the seekbar, with a toggle in Settings → Subtitles → Avoid seekbar overlap.
 - Added an optional Precise volume setting (on by default) under Player → Gestures so touch gestures can adjust volume in 1% steps while hardware volume buttons keep using system volume steps.
 - A unified slider to configure the player controls auto-hide delay, including a "Never" option to keep controls visible until manually toggled.

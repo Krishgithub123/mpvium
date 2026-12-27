@@ -82,8 +82,8 @@ class SubtitlesPreferences(
   val explainTranslationLang = preferenceStore.getString("explain_translation_lang", "")
 
   companion object {
-    const val MIN_SUB_SCALE_PERCENT = 5
-    const val MAX_SUB_SCALE_PERCENT = 100
+    const val MIN_SUB_SCALE_PERCENT = 20
+    const val MAX_SUB_SCALE_PERCENT = 150
     const val SUB_SCALE_DEFAULT_STEP_PERCENT = 5
     const val MIN_SUB_SCALE = MIN_SUB_SCALE_PERCENT / 100f
     const val MAX_SUB_SCALE = MAX_SUB_SCALE_PERCENT / 100f

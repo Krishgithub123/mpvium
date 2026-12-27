@@ -479,7 +479,7 @@ class Media3PlayerView @JvmOverloads constructor(
         typeface,
       ),
     )
-    val subScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f)
+    val subScale = subtitlesPreferences.subScale.get().coerceIn(0.20f, 1.50f)
     val subPos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
     val bottomPaddingFraction = ((100 - subPos) / 100f * 0.82f + 0.08f).coerceIn(0.02f, 0.90f)
     subtitleView.setBottomPaddingFraction(bottomPaddingFraction)

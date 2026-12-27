@@ -1159,7 +1159,7 @@ class PlayerActivity :
       val key = subtitleProfileRepository.resolveKey(fileName, intent.data?.path ?: intent.data?.toString())
       val profile = subtitleProfileRepository.getProfile(key)
       if (profile != null) {
-        val clampedScale = profile.subScale.coerceIn(0.05f, 1f)
+        val clampedScale = profile.subScale.coerceIn(0.20f, 1.50f)
         val clampedPos = profile.subPos.coerceIn(1, 100)
         MpvConfigWriter.setPropertyFloat("sub-scale", clampedScale)
         MpvConfigWriter.setPropertyInt("sub-pos", clampedPos)
@@ -2736,14 +2736,14 @@ class PlayerActivity :
       val key = subtitleProfileRepository.resolveKey(fileName, filePath)
       val profile = subtitleProfileRepository.getProfile(key)
       if (profile != null) {
-        effectiveScale = profile.subScale.coerceIn(0.05f, 1f)
+        effectiveScale = profile.subScale.coerceIn(0.20f, 1.50f)
         effectivePos = profile.subPos.coerceIn(1, 100)
       } else {
-        effectiveScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f)
+        effectiveScale = subtitlesPreferences.subScale.get().coerceIn(0.20f, 1.50f)
         effectivePos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
       }
     } else {
-      effectiveScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f)
+      effectiveScale = subtitlesPreferences.subScale.get().coerceIn(0.20f, 1.50f)
       effectivePos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
     }
 
@@ -4701,7 +4701,7 @@ class PlayerActivity :
       val key = subtitleProfileRepository.resolveKey(fileName, uri.path ?: uri.toString())
       val profile = subtitleProfileRepository.getProfile(key)
       val pos = (profile?.subPos ?: subtitlesPreferences.subPos.get()).coerceIn(1, 100)
-      val scale = (profile?.subScale ?: subtitlesPreferences.subScale.get()).coerceIn(0.05f, 1f)
+      val scale = (profile?.subScale ?: subtitlesPreferences.subScale.get()).coerceIn(0.20f, 1.50f)
       MpvConfigWriter.setPropertyFloat("sub-scale", scale)
       MpvConfigWriter.setPropertyInt("sub-pos", pos)
       MpvConfigWriter.setPropertyInt("secondary-sub-pos", (pos - 10).coerceIn(1, 100))

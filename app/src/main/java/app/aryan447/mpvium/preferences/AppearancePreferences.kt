@@ -48,6 +48,7 @@ class AppearancePreferences(
   val bottomNavLabels = preferenceStore.getEnum("bottom_nav_labels", BottomNavLabels.Selected)
   val appFont = preferenceStore.getString("app_font", "")
   val homeDoodleBackground = preferenceStore.getBoolean("home_doodle_background", false)
+  val homeDoodleOpacity = preferenceStore.getInt("home_doodle_opacity", 10)
   val unifiedTitlesTab = preferenceStore.getBoolean("unified_titles_tab", true)
 
   init {

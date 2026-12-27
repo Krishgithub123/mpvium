@@ -16,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -188,6 +187,7 @@ object StreamingHomeScreen : Screen {
     val showFeaturedHero by appearancePreferences.showFeaturedHero.collectAsState()
     val showPosterRatings by appearancePreferences.showPosterRatings.collectAsState()
     val homeDoodleBackground by appearancePreferences.homeDoodleBackground.collectAsState()
+    val homeDoodleOpacity by appearancePreferences.homeDoodleOpacity.collectAsState()
     val homeSectionOrder by appearancePreferences.homeSectionOrder.collectAsState()
     val showContinueWatching by appearancePreferences.showContinueWatching.collectAsState()
     val showContinueListening by appearancePreferences.showContinueListening.collectAsState()
@@ -265,7 +265,10 @@ object StreamingHomeScreen : Screen {
           .padding(innerPadding),
       ) {
         if (homeDoodleBackground) {
-          CinemaDoodleBackground(modifier = Modifier.fillMaxSize())
+          CinemaDoodleBackground(
+            opacityPercent = homeDoodleOpacity,
+            modifier = Modifier.fillMaxSize(),
+          )
         }
         PullRefreshBox(
           isRefreshing = isRefreshing,
@@ -1549,13 +1552,14 @@ private fun themeBadgeLabel(): String? {
 }
 
 @Composable
-private fun CinemaDoodleBackground(modifier: Modifier = Modifier) {
+private fun CinemaDoodleBackground(
+  opacityPercent: Int,
+  modifier: Modifier = Modifier,
+) {
   val context = LocalContext.current
   val density = androidx.compose.ui.platform.LocalDensity.current
-  val surfaceColor = MaterialTheme.colorScheme.background
   val onSurfaceColor = MaterialTheme.colorScheme.onSurface
-  val isDark = surfaceColor.luminance() < 0.5f
-  val tintAlpha = if (isDark) 0.085f else 0.075f
+  val tintAlpha = opacityPercent.coerceIn(1, 100) / 100f
   val tintArgb = android.graphics.Color.argb(
     (tintAlpha * 255f).toInt(),
     (onSurfaceColor.red * 255f).toInt(),

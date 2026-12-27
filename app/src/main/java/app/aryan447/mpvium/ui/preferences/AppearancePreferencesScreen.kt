@@ -1,5 +1,6 @@
 package app.aryan447.mpvium.ui.preferences
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Smartphone
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.WrapText
+import kotlin.math.roundToInt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -898,6 +901,44 @@ object AppearancePreferencesScreen : Screen {
                                 },
                                 icon = { PreferenceRowIcon(icon = Icons.Outlined.Wallpaper) },
                             )
+                            AnimatedVisibility(visible = homeDoodleBackground) {
+                                Column {
+                                    PreferenceDivider()
+                                    val homeDoodleOpacity by preferences.homeDoodleOpacity.collectAsState()
+                                    val clampedOpacity = homeDoodleOpacity.coerceIn(1, 100)
+                                    var opacitySliderValue by remember(clampedOpacity) {
+                                        mutableStateOf(clampedOpacity.toFloat())
+                                    }
+                                    SliderPreference(
+                                        modifier = Modifier.settingsHighlightTarget(
+                                            state = highlightState,
+                                            key = "appearance.home_doodle_opacity",
+                                        ),
+                                        value = clampedOpacity.toFloat(),
+                                        onValueChange = { raw ->
+                                            val snapped = raw.roundToInt().coerceIn(1, 100)
+                                            opacitySliderValue = snapped.toFloat()
+                                            preferences.homeDoodleOpacity.set(snapped)
+                                        },
+                                        onSliderValueChange = { dragging ->
+                                            opacitySliderValue = dragging.roundToInt().coerceIn(1, 100).toFloat()
+                                        },
+                                        sliderValue = opacitySliderValue,
+                                        valueRange = 1f..100f,
+                                        valueSteps = 0,
+                                        icon = { PreferenceRowIcon(icon = Icons.Outlined.Opacity) },
+                                        title = {
+                                            Text(text = stringResource(id = R.string.pref_appearance_home_doodle_opacity_title))
+                                        },
+                                        summary = {
+                                            Text(
+                                                text = "${opacitySliderValue.roundToInt()}% · ${stringResource(id = R.string.pref_appearance_home_doodle_opacity_summary)}",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                             PreferenceDivider()
                             Text(
                                 text = stringResource(id = R.string.pref_appearance_home_sections_summary),

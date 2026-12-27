@@ -422,7 +422,7 @@ class MPVView(
     val shadowOffset = subtitlesPreferences.shadowOffset.get().toString()
     val clampedSubPos = subtitlesPreferences.subPos.get().coerceIn(1, 100)
     val subPos = clampedSubPos.toString()
-    val subScale = subtitlesPreferences.subScale.get().coerceIn(0.05f, 1f).toString()
+    val subScale = subtitlesPreferences.subScale.get().coerceIn(0.20f, 1.50f).toString()
 
     MpvConfigWriter.setOptionString("sub-font-size", fontSize)
     MpvConfigWriter.setOptionString("sub-bold", bold)

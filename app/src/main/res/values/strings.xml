@@ -170,6 +170,8 @@
   <string name="pref_appearance_show_featured_hero_summary">Show the featured TV show banner at the top of Home</string>
   <string name="pref_appearance_home_doodle_title">Cinema doodle background</string>
   <string name="pref_appearance_home_doodle_summary">Show a subtle movie-themed doodle pattern behind Home</string>
+  <string name="pref_appearance_home_doodle_opacity_title">Doodle opacity</string>
+  <string name="pref_appearance_home_doodle_opacity_summary">Adjust opacity of the cinema doodle pattern</string>
   <string name="pref_appearance_home_sections_summary">Choose which sections appear on Home and change their order</string>
   <string name="pref_appearance_app_font_title">App font</string>
   <string name="pref_appearance_app_font_summary">JetBrains Mono, system default, or any custom font from Subtitles → Fonts directory</string>
@@ -604,7 +606,7 @@
   <string name="player_sheets_sub_scale_by_window">Scale by window</string>
   <string name="player_sheets_sub_scale_by_window_summary">Scale subtitles by window size and use video margins</string>
   <string name="pref_subtitles_default_size_title">Default subtitle size</string>
-  <string name="pref_subtitles_default_size_summary" formatted="false">Set starting subtitle size from 5% to 100% in 5% steps</string>
+  <string name="pref_subtitles_default_size_summary" formatted="false">Set starting subtitle size from 20% to 150% in 5% steps</string>
   <string name="player_sheets_sub_scale">Scale</string>
   <string name="player_sheets_sub_position">Position</string>
   <string name="pref_subtitles_persist_pos_title">Persist subtitle position</string>

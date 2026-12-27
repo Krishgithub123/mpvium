@@ -308,8 +308,8 @@ private const val SubtitleScaleTouchToleranceFraction = 0.14f
 private const val SubtitleScaleTouchMinSlopPx = 72f
 
 /** Limits for the pinch-driven subtitle scale factor. */
-private const val SubtitleScaleMin = 0.05f
-private const val SubtitleScaleMax = 1f
+private const val SubtitleScaleMin = 0.20f
+private const val SubtitleScaleMax = 1.50f
 
 /** Two-finger double-tap tuning. */
 private const val SubtitleTwoFingerTapMaxDurationMs = 300L
@@ -1558,7 +1558,7 @@ fun GestureHandler(
                     ?: subtitlesPreferences.subScale.get()).coerceIn(SubtitleScaleMin, SubtitleScaleMax)
                   subtitleScale = subtitleStartScale
                   subtitleStartDist = dist.coerceAtLeast(1f)
-                  subtitleLastPercent = (subtitleScale * 100f).roundToInt().coerceIn(5, 100)
+                  subtitleLastPercent = (subtitleScale * 100f).roundToInt().coerceIn(20, 150)
                   subtitleHapticBucket = subtitleLastPercent / 10
                 } else {
                   prevDist = dist
@@ -1578,7 +1578,7 @@ fun GestureHandler(
                 if (subtitleScaleStarted) {
                   val percent = (subtitleStartScale.coerceIn(SubtitleScaleMin, SubtitleScaleMax) * (dist / subtitleStartDist) * 100f)
                     .roundToInt()
-                    .coerceIn(5, 100)
+                    .coerceIn(20, 150)
                   val newScale = percent / 100f
                   if (percent != subtitleLastPercent) {
                     subtitleScale = newScale
