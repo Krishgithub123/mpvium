@@ -255,22 +255,52 @@ object StreamingHomeScreen : Screen {
       hasHeroCandidates
     var homeMenuExpanded by remember { mutableStateOf(false) }
 
-    Scaffold(
-      containerColor = Color.Transparent,
-      contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { innerPadding ->
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .padding(innerPadding),
-      ) {
-        if (homeDoodleBackground) {
-          CinemaDoodleBackground(
-            opacityPercent = homeDoodleOpacity,
-            modifier = Modifier.fillMaxSize(),
-          )
-        }
-        PullRefreshBox(
+    val activeScheme = MaterialTheme.colorScheme
+    val isDarkScheme = remember(activeScheme.background) {
+      val r = activeScheme.background.red
+      val g = activeScheme.background.green
+      val b = activeScheme.background.blue
+      (0.2126f * r + 0.7152f * g + 0.0722f * b) < 0.5f
+    }
+    val homeColorScheme = remember(activeScheme, isDarkScheme) {
+      if (isDarkScheme) {
+        activeScheme.copy(
+          background = Color.Black,
+          surface = Color.Black,
+        )
+      } else {
+        activeScheme.copy(
+          background = Color.Black,
+          surface = Color.Black,
+          surfaceContainer = Color(0xFF141418),
+          surfaceContainerLow = Color(0xFF0C0C0F),
+          surfaceContainerHigh = Color(0xFF1E1E24),
+          surfaceContainerHighest = Color(0xFF282830),
+          onBackground = Color.White,
+          onSurface = Color.White,
+          onSurfaceVariant = Color(0xFFB8BCC6),
+        )
+      }
+    }
+
+    MaterialTheme(colorScheme = homeColorScheme) {
+      Scaffold(
+        containerColor = Color.Black,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+      ) { innerPadding ->
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .padding(innerPadding),
+        ) {
+          if (homeDoodleBackground) {
+            CinemaDoodleBackground(
+              opacityPercent = homeDoodleOpacity,
+              modifier = Modifier.fillMaxSize(),
+            )
+          }
+          PullRefreshBox(
           isRefreshing = isRefreshing,
           onRefresh = { viewModel.refresh() },
           listState = listState,
@@ -1215,6 +1245,7 @@ object StreamingHomeScreen : Screen {
           }
         },
       )
+    }
     }
   }
 }

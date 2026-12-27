@@ -90,6 +90,25 @@ import app.aryan447.mpvium.ui.theme.glassFrostColor
 import app.aryan447.mpvium.ui.theme.glassRimColor
 import app.aryan447.mpvium.ui.theme.glassSheen
 
+/**
+ * Multi-stop ease-in gradient that leaves the upper 60% of the hero banner
+ * completely untouched and dissolves smoothly into pure black (#000000) at
+ * the bottom edge without visible color tint, seams, or banding.
+ */
+private val CinematicSoftBlackFadeBrush = Brush.verticalGradient(
+  0.00f to Color.Transparent,
+  0.60f to Color.Transparent,
+  0.66f to Color.Black.copy(alpha = 0.05f),
+  0.72f to Color.Black.copy(alpha = 0.14f),
+  0.78f to Color.Black.copy(alpha = 0.28f),
+  0.83f to Color.Black.copy(alpha = 0.45f),
+  0.88f to Color.Black.copy(alpha = 0.64f),
+  0.92f to Color.Black.copy(alpha = 0.80f),
+  0.955f to Color.Black.copy(alpha = 0.92f),
+  0.98f to Color.Black.copy(alpha = 0.98f),
+  1.00f to Color.Black,
+)
+
 @Composable
 fun StreamingHeroBanner(
   series: LocalSeries,
@@ -125,42 +144,13 @@ fun StreamingHeroBanner(
       modifier = Modifier.fillMaxSize(),
     )
 
-    // Gradient Scrim overlays: in Glass theme, vignettes are replaced with clear glass
+    // Smooth bottom-only pure black dissolve into the #000000 Home background.
+    // Upper 60% stays completely untouched to preserve original brightness and color.
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(
-          if (isGlass) {
-            Brush.verticalGradient(
-              0.0f to Color.Transparent,
-              0.65f to Color.Transparent,
-              0.90f to MaterialTheme.colorScheme.background.copy(alpha = 0.50f),
-              1.0f to MaterialTheme.colorScheme.background,
-            )
-          } else {
-            Brush.verticalGradient(
-              0.0f to Color.Black.copy(alpha = 0.25f),
-              0.4f to Color.Black.copy(alpha = 0.40f),
-              0.8f to MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
-              1.0f to MaterialTheme.colorScheme.background,
-            )
-          }
-        )
+        .background(CinematicSoftBlackFadeBrush)
     )
-    if (!isGlass) {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.horizontalGradient(
-              0.0f to Color.Black.copy(alpha = 0.35f),
-              0.15f to Color.Transparent,
-              0.85f to Color.Transparent,
-              1.0f to Color.Black.copy(alpha = 0.35f),
-            )
-          )
-      )
-    }
 
     // Content Overlay
     Column(
@@ -518,9 +508,7 @@ fun StreamingHeroCarousel(
       }
     }
   }
-  val backgroundColor = MaterialTheme.colorScheme.background
-  val isDark = backgroundColor.luminance() < 0.5f
-  val heroTextColor = if (isDark) Color.White else Color(0xFF111114)
+  val heroTextColor = Color.White
   val pillContainerColor = glassButtonContainerColor(MaterialTheme.colorScheme.primary)
   val pillContentColor = glassButtonContentColor(MaterialTheme.colorScheme.onPrimary)
 
@@ -537,20 +525,6 @@ fun StreamingHeroCarousel(
       val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
       val fallbackVideo = item.fallbackVideo
       val imageUrl = item.imageUrl
-
-      var loadedBitmap by remember(imageUrl, item.key) { mutableStateOf<Bitmap?>(null) }
-      var resolvedAmbient by remember(imageUrl, item.key, isDark) { mutableStateOf(backgroundColor) }
-
-      LaunchedEffect(loadedBitmap, isDark, backgroundColor) {
-        val bmp = loadedBitmap ?: return@LaunchedEffect
-        resolvedAmbient = extractHeroAmbientColor(bmp, isDark, backgroundColor)
-      }
-
-      val ambientColor by animateColorAsState(
-        targetValue = resolvedAmbient,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "HomeHeroAmbientColor",
-      )
 
       Box(
         modifier = Modifier
@@ -578,7 +552,6 @@ fun StreamingHeroCarousel(
               context.resources.displayMetrics.widthPixels,
               context.resources.displayMetrics.heightPixels,
             ),
-            onBitmapLoaded = { loadedBitmap = it },
             modifier = Modifier
               .fillMaxSize()
               .graphicsLayer {
@@ -587,20 +560,12 @@ fun StreamingHeroCarousel(
           )
         }
 
-        // Compact bottom gradient into background
+        // Smooth bottom-only pure black fade into the #000000 Home background.
+        // Preserves full brightness and vibrancy across the upper 60% of the banner.
         Box(
           modifier = Modifier
             .fillMaxSize()
-            .background(
-              Brush.verticalGradient(
-                0.0f to Color.Black.copy(alpha = 0.22f),
-                0.18f to Color.Transparent,
-                0.60f to Color.Transparent,
-                0.78f to ambientColor.copy(alpha = 0.62f),
-                0.92f to ambientColor.copy(alpha = 0.92f),
-                1.0f to backgroundColor,
-              ),
-            ),
+            .background(CinematicSoftBlackFadeBrush),
         )
 
         // Centered title/logo, pill badge, metadata, and Play/Details buttons
