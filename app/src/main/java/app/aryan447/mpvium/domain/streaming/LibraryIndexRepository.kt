@@ -3,7 +3,9 @@ package app.aryan447.mpvium.domain.streaming
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -54,7 +56,16 @@ class LibraryIndexRepository(
   @Volatile private var inFlightDeferred: Deferred<DetectedMediaLibrary>? = null
   @Volatile private var inFlightForce: Boolean = false
   @Volatile private var isDirty: Boolean = true
+  @Volatile private var lastMediaStoreSignature: MediaStoreSignature? = null
+  @Volatile private var lastDownloadScanTriggerMs: Long = 0L
   private var mediaStoreDebounceJob: Job? = null
+  private var mediaStoreObserver: ContentObserver? = null
+
+  private data class MediaStoreSignature(
+    val count: Int,
+    val maxId: Long,
+    val maxDateModified: Long,
+  )
 
   private val _library = MutableStateFlow<DetectedMediaLibrary?>(null)
   val library: StateFlow<DetectedMediaLibrary?> = _library.asStateFlow()
@@ -66,6 +77,7 @@ class LibraryIndexRepository(
 
       // Kick off initial scan in AUTO mode
       if (foldersPreferences.libraryScanMode.get() == LibraryScanMode.AUTO) {
+        triggerRecentDownloadsScanIfDue()
         runCatching { refresh(force = false) }
       }
     }
@@ -77,6 +89,7 @@ class LibraryIndexRepository(
         isDirty = true
         val mode = foldersPreferences.libraryScanMode.get()
         if (mode == LibraryScanMode.AUTO) {
+          MediaFileRepository.clearCache()
           runCatching { refresh(force = false) }
         } else {
           // In MANUAL mode, reload playback states from snapshot without scanning storage
@@ -124,21 +137,114 @@ class LibraryIndexRepository(
     runCatching {
       val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
+          onChange(selfChange, null)
+        }
+
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
           if (foldersPreferences.libraryScanMode.get() != LibraryScanMode.AUTO) return
           mediaStoreDebounceJob?.cancel()
           mediaStoreDebounceJob = scope.launch {
-            delay(1000L)
+            delay(800L)
             MediaFileRepository.clearCache()
             isDirty = true
             MediaLibraryEvents.notifyChanged()
           }
         }
       }
+      mediaStoreObserver = observer
       context.contentResolver.registerContentObserver(
         MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
         true,
         observer,
       )
+    }
+  }
+
+  private fun queryMediaStoreSignature(): MediaStoreSignature? {
+    return runCatching {
+      var count = 0
+      var maxId = 0L
+      var maxDateModified = 0L
+      val projection = arrayOf(
+        MediaStore.Video.Media._ID,
+        MediaStore.Video.Media.DATE_MODIFIED,
+      )
+      context.contentResolver.query(
+        MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+        projection,
+        null,
+        null,
+        null,
+      )?.use { cursor ->
+        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+        val modCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
+        while (cursor.moveToNext()) {
+          count++
+          val id = cursor.getLong(idCol)
+          val mod = cursor.getLong(modCol)
+          if (id > maxId) maxId = id
+          if (mod > maxDateModified) maxDateModified = mod
+        }
+      }
+      MediaStoreSignature(count = count, maxId = maxId, maxDateModified = maxDateModified)
+    }.getOrNull()
+  }
+
+  private fun triggerRecentDownloadsScanIfDue() {
+    val now = System.currentTimeMillis()
+    if (now - lastDownloadScanTriggerMs < 30_000L) return
+    lastDownloadScanTriggerMs = now
+    scope.launch(Dispatchers.IO) {
+      runCatching {
+        val recentCutoffMs = now - 24L * 60L * 60L * 1000L
+        val videoExts = setOf("mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "ts", "mpg", "mpeg", "3gp")
+        val roots = listOfNotNull(
+          Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+          Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+          Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+        ).filter { it.exists() && it.isDirectory && it.canRead() }
+
+        val pathsToScan = mutableListOf<String>()
+        val knownPaths = _library.value?.let { lib ->
+          buildSet(lib.totalVideoCount + 16) {
+            lib.series.forEach { s -> s.seasons.values.forEach { eps -> eps.forEach { add(it.video.path) } } }
+            lib.movies.forEach { add(it.video.path) }
+          }
+        } ?: emptySet()
+
+        fun collectDir(dir: File, depth: Int) {
+          if (depth > 2 || pathsToScan.size >= 60) return
+          val children = dir.listFiles() ?: return
+          for (child in children) {
+            if (child.name.startsWith(".")) continue
+            if (child.isDirectory) {
+              collectDir(child, depth + 1)
+            } else if (child.isFile && child.length() > 1024L) {
+              val ext = child.extension.lowercase(Locale.US)
+              if (ext in videoExts && child.lastModified() >= recentCutoffMs && child.absolutePath !in knownPaths) {
+                pathsToScan.add(child.absolutePath)
+                if (pathsToScan.size >= 60) return
+              }
+            }
+          }
+        }
+        roots.forEach { collectDir(it, 0) }
+        if (pathsToScan.isNotEmpty()) {
+          Log.d(TAG, "Scanning ${pathsToScan.size} newly downloaded video(s) via MediaScannerConnection")
+          val remaining = java.util.concurrent.atomic.AtomicInteger(pathsToScan.size)
+          MediaScannerConnection.scanFile(
+            context,
+            pathsToScan.toTypedArray(),
+            null,
+          ) { _, _ ->
+            if (remaining.decrementAndGet() <= 0) {
+              MediaFileRepository.clearCache()
+              isDirty = true
+              MediaLibraryEvents.notifyChanged()
+            }
+          }
+        }
+      }
     }
   }
 
@@ -148,6 +254,18 @@ class LibraryIndexRepository(
 
   suspend fun refresh(force: Boolean = false): DetectedMediaLibrary {
     val scanMode = foldersPreferences.libraryScanMode.get()
+
+    if (scanMode == LibraryScanMode.AUTO) {
+      triggerRecentDownloadsScanIfDue()
+      if (!force && !isDirty && _library.value != null) {
+        val currentSig = withContext(Dispatchers.IO) { queryMediaStoreSignature() }
+        if (currentSig != null && currentSig != lastMediaStoreSignature) {
+          Log.d(TAG, "MediaStore signature changed ($lastMediaStoreSignature -> $currentSig); rescanning")
+          MediaFileRepository.clearCache()
+          isDirty = true
+        }
+      }
+    }
 
     // Fast-path: if not forcing, not dirty, and data already loaded
     if (!force && !isDirty && _library.value != null) {
@@ -215,6 +333,7 @@ class LibraryIndexRepository(
 
     // Phase 1: Folders
     val foldersStartTime = System.currentTimeMillis()
+    val scanSignature = queryMediaStoreSignature()
     val allVideos = mutableListOf<Video>()
     val visibleFolders: List<VideoFolder>
     try {
@@ -310,6 +429,7 @@ class LibraryIndexRepository(
     Log.d(TAG, "Library scan: folders=${foldersMs}ms, parse=${parseMs}ms, grouping=${groupingMs}ms, total=${totalMs}ms")
 
     _library.value = detected
+    lastMediaStoreSignature = scanSignature
     isDirty = false
     detected
   }

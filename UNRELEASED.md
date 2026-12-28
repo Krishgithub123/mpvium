@@ -67,8 +67,9 @@
 - Added the **Lumen** player layout in Settings → Player controls → Layout Style with a minimalist Material 3 floating dock, smooth timeline slider with chapter markers and scrub preview, morphing play/pause button, inline tabular timers, and balanced portrait, landscape, and TV controls.
 - Player UI background option in Settings → Player controls → Appearance to choose between Glass, Blur, Light, and None across Modern, Zen, Lumen, and Classic layouts.
 - Added a borderless **Light** player button background option with a **Light background opacity** slider (0%–100% in 10% steps) that appears when **Light** is selected.
+- Added **TheSubtitleDB** (`thesubtitledb.org`) and **Addic7ed.com** as keyless online subtitle sources (available in **Settings → Subtitles → Keyless Sources**).
 - Added **Default subtitle size** in Settings → Subtitles (`20%`–`150%` in `5%` steps), switched pinch-to-resize and the in-player subtitle scale slider to `1%` integer `%` steps (`20%`–`150%`, replacing `×`), and limited subtitle vertical position to `1`–`100`.
-- Added an optional **Cinema doodle background** toggle in Settings → Appearance → Home with a conditional **Doodle opacity** slider (`1%`–`100%`, default `10%`) to show a subtle seamless movie-themed doodle pattern behind Home in light and dark themes.
+- Added an optional **Cinema doodle background** toggle in Settings → Appearance → Home with a conditional **Doodle opacity** slider (`1%`–`100%`, default `10%`) and a soft vertical fade-in below the hero banner so there is no hard edge between the banner and doodle pattern.
 - Automatically lift subtitles above the seekbar and playback controls when the player UI is visible and subtitles fall below the seekbar, with a toggle in Settings → Subtitles → Avoid seekbar overlap.
 - Added an optional Precise volume setting (on by default) under Player → Gestures so touch gestures can adjust volume in 1% steps while hardware volume buttons keep using system volume steps.
 - A unified slider to configure the player controls auto-hide delay, including a "Never" option to keep controls visible until manually toggled.
@@ -113,6 +114,8 @@
 - Replaced the Home hero banner's top tint and artwork-colored bottom scrim with a smooth, multi-stop pure black (`#000000`) bottom fade starting at ~60% of the banner height so the vibrant top artwork dissolves seamlessly into a pure `#000000` Home background across phones, tablets, and TV.
 
 ### Fixed
+
+- Fixed newly downloaded movies and web series not appearing on Home until opened and played from Browse Files by verifying the MediaStore video signature on resume, holding a strong MediaStore observer, and scanning recent files in `Download`, `Movies`, and `DCIM` automatically.
 
 - Fixed the **Lumen** seekbar dot sitting slightly above the track by drawing the thumb dot and track inside the same centered `Canvas`.
 - Fixed Home and detail hero banners slicing off the top of faces and heads on landscape tablets by top-aligning hero backdrop crops and increasing the tablet landscape carousel height (`0.62 → 0.72` of screen height, up to `540 dp`).

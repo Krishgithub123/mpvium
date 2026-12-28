@@ -16,6 +16,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -295,14 +300,32 @@ object StreamingHomeScreen : Screen {
             .padding(innerPadding),
         ) {
           if (homeDoodleBackground) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val heroFadeOffsetPx by remember(listState, isHeroShowing, density) {
+              androidx.compose.runtime.derivedStateOf {
+                if (!isHeroShowing) {
+                  0f
+                } else {
+                  val heroItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "home_featured" }
+                  if (heroItem != null) {
+                    (heroItem.offset + heroItem.size - with(density) { 18.dp.toPx() }).coerceAtLeast(0f)
+                  } else if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                    with(density) { 520.dp.toPx() }
+                  } else {
+                    0f
+                  }
+                }
+              }
+            }
             CinemaDoodleBackground(
               opacityPercent = homeDoodleOpacity,
+              fadeStartPx = heroFadeOffsetPx,
               modifier = Modifier.fillMaxSize(),
             )
           }
           PullRefreshBox(
           isRefreshing = isRefreshing,
-          onRefresh = { viewModel.refresh() },
+          onRefresh = { viewModel.refresh(force = true) },
           listState = listState,
           modifier = Modifier.fillMaxSize(),
         ) {
@@ -1585,6 +1608,7 @@ private fun themeBadgeLabel(): String? {
 @Composable
 private fun CinemaDoodleBackground(
   opacityPercent: Int,
+  fadeStartPx: Float = 0f,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -1598,6 +1622,7 @@ private fun CinemaDoodleBackground(
     (onSurfaceColor.blue * 255f).toInt(),
   )
   val tileSizePx = with(density) { 260.dp.toPx() }
+  val fadeLengthPx = with(density) { 180.dp.toPx() }
   val bitmap = remember(context) {
     android.graphics.BitmapFactory.decodeResource(
       context.resources,
@@ -1624,7 +1649,34 @@ private fun CinemaDoodleBackground(
       )
     }
   }
-  androidx.compose.foundation.Canvas(modifier = modifier) {
+  val maskModifier = if (fadeStartPx > 0f) {
+    Modifier
+      .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+      .drawWithContent {
+        drawContent()
+        val fadeEndPx = (fadeStartPx + fadeLengthPx).coerceAtLeast(fadeStartPx + 1f)
+        val maskBrush = Brush.verticalGradient(
+          0.00f to Color.Transparent,
+          0.05f to Color.Black.copy(alpha = 0.04f),
+          0.16f to Color.Black.copy(alpha = 0.14f),
+          0.30f to Color.Black.copy(alpha = 0.30f),
+          0.48f to Color.Black.copy(alpha = 0.52f),
+          0.66f to Color.Black.copy(alpha = 0.74f),
+          0.82f to Color.Black.copy(alpha = 0.90f),
+          0.93f to Color.Black.copy(alpha = 0.98f),
+          1.00f to Color.Black,
+          startY = fadeStartPx,
+          endY = fadeEndPx,
+        )
+        drawRect(
+          brush = maskBrush,
+          blendMode = BlendMode.DstIn,
+        )
+      }
+  } else {
+    Modifier
+  }
+  androidx.compose.foundation.Canvas(modifier = modifier.then(maskModifier)) {
     if (bitmap == null) return@Canvas
     drawContext.canvas.nativeCanvas.drawRect(
       0f,

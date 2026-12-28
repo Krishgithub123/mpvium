@@ -131,8 +131,8 @@ class StreamingHomeViewModel(
     }
   }
 
-  fun refresh() {
-    loadLibrary()
+  fun refresh(force: Boolean = false) {
+    loadLibrary(force = force)
     viewModelScope.launch(Dispatchers.IO) {
       audioCollectionsRepository.refresh()
     }
@@ -172,7 +172,7 @@ class StreamingHomeViewModel(
     _uiState.update { it.copy(isSearching = isSearching, searchQuery = if (!isSearching) "" else it.searchQuery) }
   }
 
-  private fun loadLibrary() {
+  private fun loadLibrary(force: Boolean = false) {
     viewModelScope.launch(Dispatchers.IO) {
       // Stale-while-revalidate: only show the full-screen loader on first
       // load. Refreshes (e.g. returning from the player) keep the current
@@ -183,7 +183,10 @@ class StreamingHomeViewModel(
       }
 
       try {
-        val detected = libraryIndexRepository.getLibrary()
+        if (force) {
+          app.aryan447.mpvium.repository.MediaFileRepository.clearCache()
+        }
+        val detected = libraryIndexRepository.getLibrary(force = force)
 
         // Evict cached TMDB entries for media that no longer exists, so the
         // disk cache only shrinks when a movie or a whole show is deleted.

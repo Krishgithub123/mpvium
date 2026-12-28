@@ -54,6 +54,8 @@ object SubtitleSiteSources {
     "moviesubtitles" to "Moviesubtitles.org",
     "tvsubtitles" to "Tvsubtitles",
     "mysubs" to "MySubs",
+    "thesubtitledb" to "TheSubtitleDB",
+    "addic7ed" to "Addic7ed.com",
   )
 }
 
@@ -85,6 +87,8 @@ class SubtitleSites(
     MovieSubtitlesProvider(SubtitleSiteText.guardedClient(client, "moviesubtitles.org")),
     TvSubtitlesProvider(SubtitleSiteText.guardedClient(client, "tvsubtitles.net")),
     MySubsProvider(SubtitleSiteText.guardedClient(client, "mysubs.org"), json),
+    TheSubtitleDbProvider(SubtitleSiteText.publicClient(client), json),
+    Addic7edProvider(SubtitleSiteText.guardedClient(client, "addic7ed.com")),
   )
 
   fun handles(url: String): Boolean = providers.any { it.handles(url) }
