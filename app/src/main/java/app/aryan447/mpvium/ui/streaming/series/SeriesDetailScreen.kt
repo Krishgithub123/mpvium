@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -931,20 +931,26 @@ data class SeriesDetailScreen(
             }
           }
 
-          // Episodes Horizontal Carousel or Vertical List
+          // Episodes Responsive Grid or Vertical List
           if (layoutEpisodes == MediaLayoutMode.GRID) {
-            item(key = "episodes_carousel_$selectedSeason") {
-              LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
+            val availableWidthDp = episodeGridConfiguration.screenWidthDp - 40
+            val episodeGridColumns = ((availableWidthDp + 14) / 230).coerceIn(2, 4)
+            val episodeRows = groupedEpisodes.chunked(episodeGridColumns)
+            items(
+              items = episodeRows,
+              key = { row ->
+                val first = row.first().first()
+                "ep_row_${selectedSeason}_${first.video.id}_${first.episodeNumber}"
+              },
+            ) { rowGroups ->
+              Row(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(bottom = 12.dp),
+                  .height(IntrinsicSize.Max)
+                  .padding(horizontal = 20.dp, vertical = 7.dp),
               ) {
-                items(
-                  items = groupedEpisodes,
-                  key = { group -> "ep_card_${group.first().video.id}_${group.first().seasonNumber}_${group.first().episodeNumber}" },
-                ) { group ->
+                rowGroups.forEach { group ->
                   val episode = group.firstOrNull { it.progressPercentage > 0f && !it.isWatched } ?: group.first()
                   ImmersiveEpisodeCard(
                     episode = episode,
@@ -955,7 +961,14 @@ data class SeriesDetailScreen(
                     motionPreviewEnabled = motionPreviewEnabled,
                     versionCount = group.size,
                     onVersionClick = if (group.size > 1) { { versionPickerEpisodes = group } } else null,
+                    fillWidth = true,
+                    modifier = Modifier
+                      .weight(1f)
+                      .fillMaxHeight(),
                   )
+                }
+                repeat(episodeGridColumns - rowGroups.size) {
+                  Spacer(modifier = Modifier.weight(1f))
                 }
               }
             }
@@ -1661,6 +1674,7 @@ fun ImmersiveEpisodeCard(
   motionPreviewEnabled: Boolean = false,
   versionCount: Int = 1,
   onVersionClick: (() -> Unit)? = null,
+  fillWidth: Boolean = false,
 ) {
   val hideSpoilers = spoilerFree && !episode.isWatched
   val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -1677,11 +1691,15 @@ fun ImmersiveEpisodeCard(
     episode.displayTitle
   }
   val cardSurface = Color(0xFF1C1C1E)
+  val sizeModifier = if (fillWidth) {
+    Modifier.fillMaxWidth()
+  } else {
+    Modifier.width(248.dp).height(310.dp)
+  }
 
   Card(
     modifier = modifier
-      .width(248.dp)
-      .height(310.dp)
+      .then(sizeModifier)
       .clip(RoundedCornerShape(16.dp))
       .combinedClickable(
         interactionSource = interactionSource,
@@ -1694,47 +1712,48 @@ fun ImmersiveEpisodeCard(
     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
-      StreamingImage(
-        url = if (hideSpoilers) null else episode.stillUrl,
-        fallbackVideo = if (hideSpoilers) null else episode.video,
-        isSeries = false,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(196.dp)
-          .align(Alignment.TopCenter),
-      )
+      Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f),
+        ) {
+          StreamingImage(
+            url = if (hideSpoilers) null else episode.stillUrl,
+            fallbackVideo = if (hideSpoilers) null else episode.video,
+            isSeries = false,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize(),
+          )
 
-      MotionPreviewOverlay(
-        video = episode.video,
-        active = motionPreviewActive,
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(196.dp)
-          .align(Alignment.TopCenter),
-      )
+          MotionPreviewOverlay(
+            video = episode.video,
+            active = motionPreviewActive,
+            modifier = Modifier.fillMaxSize(),
+          )
 
-      // Smooth gradient fading artwork into card footer
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              0.0f to Color.Transparent,
-              0.38f to Color.Transparent,
-              0.56f to cardSurface.copy(alpha = 0.88f),
-              0.66f to cardSurface,
-              1.0f to cardSurface,
-            ),
-          ),
-      )
+          // Soft fade from the bottom of the 16:9 still into the card body
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .background(
+                Brush.verticalGradient(
+                  0.0f to Color.Transparent,
+                  0.58f to Color.Transparent,
+                  0.82f to cardSurface.copy(alpha = 0.72f),
+                  1.0f to cardSurface,
+                ),
+              ),
+          )
+        }
 
-      Column(
-        modifier = Modifier
-          .align(Alignment.BottomStart)
-          .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 12.dp),
-      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+        ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -1797,6 +1816,7 @@ fun ImmersiveEpisodeCard(
             overflow = TextOverflow.Ellipsis,
           )
         }
+        Spacer(modifier = Modifier.weight(1f))
         Spacer(modifier = Modifier.height(10.dp))
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -1851,6 +1871,7 @@ fun ImmersiveEpisodeCard(
               modifier = Modifier.size(18.dp),
             )
           }
+        }
         }
       }
 

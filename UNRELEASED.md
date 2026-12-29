@@ -112,6 +112,7 @@
 - Enabled official transparent title logos from TMDB on the Home hero carousel, Movie/Series Detail hero screens, and in-player HUD by default (configurable in Settings → Player → Titles & continuity), falling back cleanly to text when unavailable.
 - Made the Home screen edge-to-edge, removed the category filter chips, unified top actions into a 3-dot menu, made featured and detail Play buttons theme-aware, preferred textless backdrop art on hero banners, and removed the extra season/episode badge pill.
 - Replaced the Home hero banner's top tint and artwork-colored bottom scrim with a smooth, multi-stop pure black (`#000000`) bottom fade starting at ~60% of the banner height so the vibrant top artwork dissolves seamlessly into a pure `#000000` Home background across phones, tablets, and TV.
+- Changed Series Detail's **Grid** episode view from a horizontal scrolling row (which clipped the rightmost card) to a responsive 2–4 column vertical grid with top-aligned `16:9` thumbnails and uniform card heights per row.
 
 ### Fixed
 
