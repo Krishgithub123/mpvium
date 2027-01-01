@@ -2660,8 +2660,8 @@ class PlayerViewModel(
     val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || maxDuration < 120
 
     // 1. Scrubbing (holding finger down): keyframes for smooth continuous scrubbing
-    // 2. Gesture swipe release (forceExact): ALWAYS exact so 5:37 lands on 5:37
-    // 3. Seekbar tap: keyframe by default (or exact if precise seeking is enabled in settings)
+    // 2. Short gesture swipe release (forceExact): exact so small nudges don't snap back
+    // 3. Larger swipes & seekbar tap: keyframe by default (or exact if precise seeking is enabled)
     val seekMode = when {
       isScrubbing -> "absolute+keyframes"
       forceExact -> "absolute+exact"

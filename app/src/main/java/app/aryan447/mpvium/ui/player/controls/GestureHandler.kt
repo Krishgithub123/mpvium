@@ -140,6 +140,13 @@ private const val CM_PER_DP = 2.54f / 160f
 private const val SWIPE_SEEK_EOF_GUARD_SECONDS = 1f
 
 /**
+ * Small swipe nudges stay exact so long-GOP HEVC/4K files don't snap back to
+ * an earlier keyframe; larger swipes follow the Precise Seeking preference
+ * (fast keyframes by default) to match double-tap responsiveness.
+ */
+private const val SWIPE_SEEK_EXACT_THRESHOLD_SECONDS = 10
+
+/**
  * Maps a signed drag to a seek offset in seconds.
  *
  * Ordinary finger travel is converted from dp to physical centimetres and
@@ -458,7 +465,6 @@ fun GestureHandler(
   var trackpadSeekBasePos by remember { mutableFloatStateOf(0f) }
   var trackpadSeekDeltaSeconds by remember { mutableFloatStateOf(0f) }
   var trackpadLastClampedPos by remember { mutableFloatStateOf(0f) }
-  var trackpadWasPaused by remember { mutableStateOf(false) }
   var trackpadScrollSeq by remember { mutableIntStateOf(0) }
   var trackpadVerticalVolumeAccum by remember { mutableFloatStateOf(0f) }
 
@@ -466,11 +472,8 @@ fun GestureHandler(
     if (trackpadScrollSeq == 0 || !trackpadSeekActive) return@LaunchedEffect
     delay(280L)
     val target = trackpadLastClampedPos.roundToInt()
-    if (!trackpadWasPaused) {
-      viewModel.seekToAndResume(target, exact = true)
-    } else {
-      viewModel.seekTo(target, isScrubbing = false, exact = true)
-    }
+    val useExact = abs(target - trackpadSeekBasePos.roundToInt()) < SWIPE_SEEK_EXACT_THRESHOLD_SECONDS
+    viewModel.seekTo(target, isScrubbing = false, exact = useExact)
     trackpadSeekActive = false
     trackpadSeekDeltaSeconds = 0f
     viewModel.playerUpdate.update { PlayerUpdates.None }
@@ -1793,7 +1796,6 @@ fun GestureHandler(
           var hasStartedSeeking = false
           var initialVideoPosition = 0f
           var lastClampedPosition = 0f
-          var wasPlayerAlreadyPaused = false
           val secondsPerCm = horizontalSwipeSecondsPerCm.coerceIn(1f, 10f)
           val fullSwipeSeconds = when (fullSwipeSeekMode) {
             FullSwipeSeekMode.ThreeMinutes -> SWIPE_SEEK_FULL_SWIPE_SECONDS
@@ -1846,14 +1848,9 @@ fun GestureHandler(
                         ?: 0.0).toFloat()
                     }
 
-                    // Pause before seeking to prevent decoder stalls.
-                    // Transient: keeps audio focus for an instant resume.
-                    wasPlayerAlreadyPaused = paused ?: false
-                    if (!wasPlayerAlreadyPaused) {
-                      viewModel.pause(transientPause = true)
-                    }
-
-                    // Show seekbar and start seeking mode (same as seekbar scrubbing)
+                    // Show seekbar and start seeking mode without pausing:
+                    // no seeks are issued while dragging, so keeping playback
+                    // active matches double-tap's instant seek responsiveness.
                     viewModel.showSeekBar()
                     change.consume()
                   }
@@ -1939,16 +1936,14 @@ fun GestureHandler(
             }
           } while (event.changes.any { it.pressed })
 
-          // Apply the final exact seek when gesture ends, ordered
-          // seek-then-resume so playback can't resume at the pre-seek
-          // position before the seek lands (post-seek stall on slow devices).
+          // Apply the final seek directly when the gesture ends without a
+          // pause/resume round-trip. Short nudges (< 10 s) stay exact so
+          // long-GOP HEVC/4K clips don't snap back; larger swipes follow
+          // Precise Seeking (fast keyframes by default, like double-tap).
           if (hasStartedSeeking) {
             val target = lastClampedPosition.roundToInt()
-            if (!wasPlayerAlreadyPaused) {
-              viewModel.seekToAndResume(target, exact = true)
-            } else {
-              viewModel.seekTo(target, isScrubbing = false, exact = true)
-            }
+            val useExact = abs(target - initialVideoPosition.roundToInt()) < SWIPE_SEEK_EXACT_THRESHOLD_SECONDS
+            viewModel.seekTo(target, isScrubbing = false, exact = useExact)
             viewModel.playerUpdate.update { PlayerUpdates.None }
             viewModel.hideSeekBar()
           }
@@ -1975,7 +1970,6 @@ fun GestureHandler(
             if (abs(delta.x) >= abs(delta.y) && abs(delta.x) > 0f && horizontalSwipeToSeek) {
               if (!trackpadSeekActive) {
                 trackpadSeekActive = true
-                trackpadWasPaused = paused == true
                 trackpadSeekDeltaSeconds = 0f
                 trackpadSeekBasePos = if (viewModel.isMedia3Active.value) {
                   viewModel.precisePosition.value.takeIf { it > 0f } ?: (viewModel.pos?.toFloat() ?: 0f)

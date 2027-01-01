@@ -86,6 +86,7 @@
 
 ### Changed
 
+- Swipe-to-seek (and trackpad scroll seeking) now matches double-tap speed for larger jumps (`≥ 10 s`) by using fast keyframes when Precise Seeking is off, keeps short nudges (`< 10 s`) exact so HEVC/4K clips do not snap back, skips the unnecessary pause/resume cycle during preview-only swipes, and enables native Media3 scrubbing mode during seekbar drags.
 - Extended **Avoid seekbar overlap** (lifting subtitles above player controls) to **Zen** and **Lumen** layouts in addition to **Modern**, with dynamic bottom-dock height tracking across inset and orientation changes and extra clearance above rounded docks.
 - Applied **Seekbar Style** (`Standard`, `Wavy`, `Thick`, `Glow`) and **Chapters in seekbar** settings to the **Lumen** layout (with its own **Seekbar Style (Lumen)** preference), and applied `Thick` and `Wavy` styles to the **Modern** layout's inline volume and brightness bars so all bar style settings work across every layout.
 - App builds now use `1.7.0-dev.<commitCount>` versioning with auto-incrementing `versionCode` and versioned CI artifact names.
