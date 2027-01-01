@@ -371,9 +371,7 @@ class Media3PlayerView @JvmOverloads constructor(
   }
 
   fun setScrubbing(scrubbing: Boolean) {
-    if (isScrubbing == scrubbing) return
     isScrubbing = scrubbing
-    exoPlayer?.setScrubbingModeEnabled(scrubbing)
     if (scrubbing) {
       bufferingDebounceJob?.cancel()
       _buffering.value = false
