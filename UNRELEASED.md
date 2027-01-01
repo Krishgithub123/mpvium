@@ -86,6 +86,7 @@
 
 ### Changed
 
+- Aligned the playback engine, audio output defaults, pause/resume micro-fade, frame-rate hint, and seeking logic identically with upstream `aryan447/mpvium` (removed automatic HEVC-to-Media3 handoff, the custom Audio output / Keep audio active when paused overrides, `PLAYBACK_RESTART` resume re-seek, and custom pause serialization).
 - Extended **Avoid seekbar overlap** (lifting subtitles above player controls) to **Zen** and **Lumen** layouts in addition to **Modern**, with dynamic bottom-dock height tracking across inset and orientation changes and extra clearance above rounded docks.
 - Applied **Seekbar Style** (`Standard`, `Wavy`, `Thick`, `Glow`) and **Chapters in seekbar** settings to the **Lumen** layout (with its own **Seekbar Style (Lumen)** preference), and applied `Thick` and `Wavy` styles to the **Modern** layout's inline volume and brightness bars so all bar style settings work across every layout.
 - App builds now use `1.7.0-dev.<commitCount>` versioning with auto-incrementing `versionCode` and versioned CI artifact names.

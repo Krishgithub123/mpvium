@@ -321,7 +321,6 @@ class PlayerActivity :
   private var mpvInitialized = false // Track MPV initialization state
   private var savePlaybackStateJob: Job? = null // Track ongoing save job
   private val saveStateMutex = kotlinx.coroutines.sync.Mutex()
-  @Volatile private var pendingResumePositionSec: Int? = null
   private var lastSavedCheckpointPosition: Int? = null
   private var periodicCheckpointJob: Job? = null
   private var trackObserverJob: Job? = null
@@ -386,8 +385,6 @@ class PlayerActivity :
       }
     }
 
-  @Volatile
-  private var hasAudioFocus = false
   private var lastKeepScreenOn: Boolean? = null
 
   /**
@@ -399,7 +396,6 @@ class PlayerActivity :
         AudioManager.AUDIOFOCUS_LOSS,
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
           -> {
-          hasAudioFocus = false
           // Save current state to restore later
           val oldRestore = restoreAudioFocus
           val wasPlayerPaused = viewModel.paused ?: false
@@ -419,7 +415,6 @@ class PlayerActivity :
         }
 
         AudioManager.AUDIOFOCUS_GAIN -> {
-          hasAudioFocus = true
           // Restore previous audio state
           restoreAudioFocus()
           restoreAudioFocus = {}
@@ -456,16 +451,14 @@ class PlayerActivity :
       }
     }
 
-    // Persist playback position shortly after playback pauses (cancelled if user
-    // immediately resumes, so quick Pause->Play toggles avoid main-thread JNI
-    // snapshots and DB writes). Lifecycle pause/stop/destroy still save immediately.
+    // Persist playback position immediately whenever playback is paused
+    // (including from the notification panel / MediaSession during background playback)
     lifecycleScope.launch {
       var wasPlaying = false
-      viewModel.pausedFlow.collectLatest { isPaused ->
+      viewModel.pausedFlow.collect { isPaused ->
         if (isPaused == false) {
           wasPlaying = true
         } else if (isPaused == true && wasPlaying) {
-          delay(300L)
           wasPlaying = false
           if (isReady && !isFinishing && !player.isExiting && fileName.isNotBlank()) {
             saveVideoPlaybackState(fileName)
@@ -749,24 +742,20 @@ class PlayerActivity :
    * @return true if audio focus was granted immediately, false otherwise
    */
   override fun requestAudioFocus(): Boolean {
-    if (hasAudioFocus) return true
     val req = audioFocusRequest ?: return false
     val result = audioManager.requestAudioFocus(req)
     return when (result) {
       AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
-        hasAudioFocus = true
         restoreAudioFocus = {}
         true
       }
 
       AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
-        hasAudioFocus = false
         restoreAudioFocus = { requestAudioFocus() }
         false
       }
 
       else -> {
-        hasAudioFocus = false
         restoreAudioFocus = {}
         false
       }
@@ -888,9 +877,8 @@ class PlayerActivity :
   }
 
   override fun abandonAudioFocus() {
-    if (hasAudioFocus || restoreAudioFocus != {}) {
+    if (restoreAudioFocus != {}) {
       audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-      hasAudioFocus = false
       restoreAudioFocus = {}
     }
   }
@@ -1291,11 +1279,7 @@ class PlayerActivity :
     }
   }
 
-  fun switchPlaybackEngine(
-    targetEngine: PlaybackEngine,
-    startPositionMs: Long? = null,
-    startPaused: Boolean? = null,
-  ) {
+  fun switchPlaybackEngine(targetEngine: PlaybackEngine) {
     val useMedia3 = when (targetEngine) {
       PlaybackEngine.Media3 -> true
       PlaybackEngine.MPV -> false
@@ -1303,8 +1287,8 @@ class PlayerActivity :
     }
     if (useMedia3 == isMedia3Engine) return
 
-    val savedPosMs = startPositionMs ?: ((viewModel.pos ?: 0) * 1000L)
-    val wasPaused = startPaused ?: (viewModel.paused ?: false)
+    val savedPosMs = (viewModel.pos ?: 0) * 1000L
+    val wasPaused = viewModel.paused ?: false
 
     if (useMedia3) {
       val uri = currentRawUri ?: currentPlayableUri?.let { Uri.parse(it) } ?: return
@@ -1327,16 +1311,10 @@ class PlayerActivity :
       }
       startWithMpv(playableUri)
       if (savedPosMs > 0L) {
-        val targetSec = (savedPosMs / 1000L).toInt()
-        pendingResumePositionSec = targetSec
         lifecycleScope.launch {
           delay(400)
           if (mpvInitialized && !player.isExiting) {
-            runCatching {
-              MpvPlayer.mpv.command("seek", targetSec.toString(), "absolute+exact")
-            }.onFailure {
-              runCatching { MpvPlayer.mpv.setPropertyInt("time-pos", targetSec) }
-            }
+            MpvPlayer.mpv.setPropertyInt("time-pos", (savedPosMs / 1000L).toInt())
             MpvPlayer.mpv.setPropertyBoolean("pause", wasPaused)
           }
         }
@@ -2245,9 +2223,7 @@ class PlayerActivity :
     when (eventId) {
       MPV.mpvEvent.MPV_EVENT_FILE_LOADED -> {
         consecutivePlaybackErrors = 0
-        pendingHardwareDecodeCheck = true
         handleFileLoaded()
-        player.resetFrameRateHint()
         player.syncSurfaceFrameRate()
         isReady = true
       }
@@ -2258,79 +2234,12 @@ class PlayerActivity :
         if (!isReady) {
           isReady = true
         }
-        val resumeSec = pendingResumePositionSec
-        if (resumeSec != null && resumeSec >= 1 && mpvInitialized && !player.isExiting) {
-          val livePos = runCatching { MpvPlayer.mpv.getPropertyDouble("time-pos") }.getOrNull() ?: 0.0
-          if (livePos < (resumeSec - 2).coerceAtLeast(1).toDouble() && livePos < 3.0) {
-            runCatching {
-              MpvPlayer.mpv.command("seek", resumeSec.toString(), "absolute+exact")
-            }.onFailure {
-              runCatching { MpvPlayer.mpv.setPropertyInt("time-pos", resumeSec) }
-            }
-          } else {
-            pendingResumePositionSec = null
-          }
-        }
-        // First restart of a file: a frame has been decoded, so hwdec-current
-        // and the resume position are settled.
-        if (pendingHardwareDecodeCheck) {
-          pendingHardwareDecodeCheck = false
-          maybeHandOffHevcToMedia3()
-        }
       }
 
       MPV.mpvEvent.MPV_EVENT_END_FILE -> {
         handleEndFileEvent(data)
       }
     }
-  }
-
-  /** Set on each file load; consumed by the first PLAYBACK_RESTART. */
-  private var pendingHardwareDecodeCheck = false
-
-  /**
-   * Playback engine **Auto**: when the user wants hardware decoding but mpv
-   * fell back to software for an HEVC file, and Android reports a hardware
-   * HEVC decoder for it, continue the file on Media3 from the same position.
-   *
-   * MediaTek chips (e.g. Helio G99) decode HEVC in hardware through the
-   * platform codec stack, yet mpv's MediaCodec path can fail to engage them,
-   * which left HW and HW+ silently running on the CPU.
-   */
-  private fun maybeHandOffHevcToMedia3() {
-    if (isMedia3Engine || !mpvInitialized || player.isExiting) return
-    if (decoderPreferences.playbackEngine.get() != PlaybackEngine.Auto) return
-    if (viewModel.isAudioMode.value || isCurrentStreamYouTube) return
-    // The live value, so an in-player switch to SW is respected.
-    val requestedHwdec = MpvPlayer.mpv.getPropertyString("hwdec").orEmpty()
-    if (requestedHwdec.isBlank() || requestedHwdec == Decoder.SW.value) return
-    val codec = MpvPlayer.mpv.getPropertyString("current-tracks/video/codec").orEmpty()
-    if (!codec.equals("hevc", ignoreCase = true)) return
-    val hwdecCurrent = MpvPlayer.mpv.getPropertyString("hwdec-current").orEmpty()
-    if (hwdecCurrent.isNotBlank() && hwdecCurrent != "no") return
-
-    val width = MpvPlayer.mpv.getPropertyInt("video-params/w") ?: MpvPlayer.mpv.getPropertyInt("width") ?: 0
-    val height = MpvPlayer.mpv.getPropertyInt("video-params/h") ?: MpvPlayer.mpv.getPropertyInt("height") ?: 0
-    val tenBit = MpvPlayer.mpv.getPropertyString("video-params/pixelformat").orEmpty().contains("10")
-    val hardwareDecoder = app.aryan447.mpvium.utils.media.HardwareCodecSupport
-      .findHardwareHevcDecoder(width, height, tenBit)
-    Log.i(
-      TAG,
-      "HEVC hwdec check: hwdec=$requestedHwdec, hwdec-current=$hwdecCurrent, ${width}x$height, " +
-        "10bit=$tenBit, platform decoder=$hardwareDecoder",
-    )
-    if (hardwareDecoder == null) return
-
-    val livePosMs = ((MpvPlayer.mpv.getPropertyDouble("time-pos") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
-    val savedFallbackMs = if (playerPreferences.savePositionOnQuit.get()) {
-      ((pendingResumePositionSec ?: lastSavedPositions[mediaIdentifier] ?: 0) * 1000L).coerceAtLeast(0L)
-    } else {
-      0L
-    }
-    val positionMs = if (livePosMs >= 3000L) livePosMs else savedFallbackMs
-    val paused = MpvPlayer.mpv.getPropertyBoolean("pause") ?: false
-    Toast.makeText(this, R.string.player_hevc_hardware_handoff, Toast.LENGTH_SHORT).show()
-    switchPlaybackEngine(PlaybackEngine.Media3, startPositionMs = positionMs, startPaused = paused)
   }
 
   private fun handleEndFileEvent(data: MPVNode?) {
@@ -2372,7 +2281,6 @@ class PlayerActivity :
    * applies user preferences, and sets up metadata and media session.
    */
   private fun handleFileLoaded() {
-    pendingResumePositionSec = null
     // Extract fileName from intent only if not already set
     // This preserves fileName set in onNewIntent or onCreate
     if (fileName.isBlank()) {
@@ -2801,13 +2709,7 @@ class PlayerActivity :
     if (snapshotIdentifier.isBlank()) return null
 
     // Snapshot live playback values on the main thread before launching IO work
-    val rawSnapshotPos = captureLivePositionSeconds()
-    val pendingResume = pendingResumePositionSec
-    val snapshotPos = if (pendingResume != null && pendingResume >= 1 && rawSnapshotPos < 3 && rawSnapshotPos < pendingResume) {
-      pendingResume
-    } else {
-      rawSnapshotPos
-    }
+    val snapshotPos = captureLivePositionSeconds()
     val snapshotDuration = captureLiveDurationSeconds()
     if (snapshotPos <= 0 && (lastSavedPositions[snapshotIdentifier] ?: 0) > 0) {
       return null
@@ -3131,12 +3033,7 @@ class PlayerActivity :
       }
       val resumedPos = (savedPos - rewindSeconds).coerceAtLeast(0)
       val actualRewind = savedPos - resumedPos
-      pendingResumePositionSec = resumedPos
-      runCatching {
-        MpvPlayer.mpv.command("seek", resumedPos.toString(), "absolute+exact")
-      }.onFailure {
-        runCatching { MpvPlayer.mpv.setPropertyInt("time-pos", resumedPos) }
-      }
+      MpvPlayer.mpv.setPropertyInt("time-pos", resumedPos)
       if (actualRewind > 0) {
         viewModel.showResumeContextRewind(
           savedPosition = savedPos,

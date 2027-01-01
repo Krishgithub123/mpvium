@@ -412,15 +412,6 @@ class PlayerViewModel(
     backendObserverJob = viewModelScope.launch {
       launch {
         MpvPlayer.mpv.propFlow<Boolean>("pause").collect { isPaused ->
-          val pending = pendingPauseTarget
-          if (pending != null) {
-            val now = android.os.SystemClock.uptimeMillis()
-            if (isPaused == pending || now >= pendingPauseDeadlineMs) {
-              pendingPauseTarget = null
-            } else {
-              return@collect
-            }
-          }
           _pausedState.value = isPaused
           dynamicCropController.onPauseChanged(isPaused == true)
         }
@@ -447,7 +438,12 @@ class PlayerViewModel(
       launch { MpvPlayer.mpv.propFlow<Boolean>("paused-for-cache").collect { _pausedForCacheState.value = it } }
       launch { MpvPlayer.mpv.propFlow<Float>("speed").collect { _playbackSpeedState.value = it } }
       launch { MpvPlayer.mpv.propFlow<Int>("chapter").collect { _currentChapterState.value = it } }
-      launch { MpvPlayer.mpv.propFlow<String>("hwdec-current").collect { _activeDecoderLabel.value = it } }
+      launch {
+        MpvPlayer.mpv.propFlow<String>("hwdec-current").collect { hwdec ->
+          _activeDecoderLabel.value = hwdec
+          dynamicCropController.onHwdecChanged(hwdec) { updateDecoder(Decoder.HW) }
+        }
+      }
       launch { MpvPlayer.mpv.propFlow<String>("media-title").collect { _rawMediaTitleState.value = it } }
       launch { MpvPlayer.mpv.propFlow<Double>("sub-delay").collect { _subDelayState.value = it ?: 0.0 } }
       launch { MpvPlayer.mpv.propFlow<Int>("volume").collect { _mpvVolumeState.value = it } }
@@ -738,11 +734,8 @@ class PlayerViewModel(
   private val _remainingTime = MutableStateFlow(0)
   val remainingTime: StateFlow<Int> = _remainingTime.asStateFlow()
   private var sleepFadeBaseVolume: Int? = null
-  private val pauseDispatcher = Dispatchers.IO.limitedParallelism(1)
-  private val pauseSequence = java.util.concurrent.atomic.AtomicLong(0L)
-  @Volatile private var pendingPauseTarget: Boolean? = null
-  @Volatile private var pendingPauseDeadlineMs: Long = 0L
-  private var pauseAudioFocusJob: Job? = null
+  private var pauseFadeJob: Job? = null
+  private var preFadePauseVolume: Int? = null
 
   // External subtitle tracking
   private val _externalSubtitles = mutableListOf<String>()
@@ -2154,16 +2147,27 @@ class PlayerViewModel(
   // ==================== Playback Control ====================
 
   fun pauseUnpause() {
-    val currentPaused = _pausedState.value
-      ?: if (!_isMedia3Active.value && MpvPlayer.isReady) {
-        MpvPlayer.mpv.getPropertyBoolean("pause") ?: false
+    if (_isMedia3Active.value) {
+      val media3 = Media3PlayerHolder.current ?: return
+      val isPaused = _pausedState.value ?: false
+      if (isPaused) {
+        host.requestAudioFocus()
+        media3.setPaused(false)
       } else {
-        false
+        media3.setPaused(true)
+        host.abandonAudioFocus()
       }
-    if (currentPaused) {
-      unpause()
-    } else {
-      pause(transientPause = false)
+      return
+    }
+    pauseFadeJob?.cancel()
+    pauseFadeJob = viewModelScope.launch(Dispatchers.IO) {
+      val isPaused = MpvPlayer.mpv.getPropertyBoolean("pause") ?: false
+      if (isPaused) {
+        performMicroFadeUnpause()
+      } else {
+        performMicroFadePause()
+        withContext(Dispatchers.Main) { host.abandonAudioFocus() }
+      }
     }
   }
 
@@ -2172,69 +2176,71 @@ class PlayerViewModel(
    * Keeps audio focus so resume is instant and other apps don't duck/flap.
    */
   fun pause(transientPause: Boolean = false) {
-    applyPauseState(targetPaused = true, manageAudioFocus = !transientPause)
-  }
-
-  fun unpause() {
-    applyPauseState(targetPaused = false, manageAudioFocus = true)
-  }
-
-  private fun applyPauseState(targetPaused: Boolean, manageAudioFocus: Boolean) {
-    val seq = pauseSequence.incrementAndGet()
-    pendingPauseTarget = targetPaused
-    pendingPauseDeadlineMs = android.os.SystemClock.uptimeMillis() + 250L
-    _pausedState.value = targetPaused
-
-    // Cancel any pending delayed audio-focus abandon whenever pause state flips.
-    pauseAudioFocusJob?.cancel()
-    pauseAudioFocusJob = null
-
     if (_isMedia3Active.value) {
-      viewModelScope.launch {
-        if (seq != pauseSequence.get()) return@launch
-        val media3 = Media3PlayerHolder.current ?: return@launch
-        if (targetPaused) {
-          media3.setPaused(true)
-          if (manageAudioFocus) {
-            scheduleAbandonAudioFocus(seq)
-          }
-        } else {
-          if (manageAudioFocus) {
-            withContext(Dispatchers.IO) { host.requestAudioFocus() }
-          }
-          if (seq != pauseSequence.get()) return@launch
-          media3.setPaused(false)
-        }
+      Media3PlayerHolder.current?.setPaused(true)
+      if (!transientPause) {
+        host.abandonAudioFocus()
       }
       return
     }
-
-    viewModelScope.launch {
-      withContext(pauseDispatcher) {
-        if (seq != pauseSequence.get()) return@withContext
-        if (!targetPaused && manageAudioFocus) {
-          host.requestAudioFocus()
-        }
-        if (MpvPlayer.isReady) {
-          MpvPlayer.mpv.setPropertyBoolean("pause", targetPaused)
-        }
+    if (transientPause) {
+      pauseFadeJob?.cancel()
+      viewModelScope.launch(Dispatchers.IO) {
+        MpvPlayer.mpv.setPropertyBoolean("pause", true)
       }
-      if (targetPaused && manageAudioFocus && seq == pauseSequence.get()) {
-        scheduleAbandonAudioFocus(seq)
-      }
+      return
+    }
+    pauseFadeJob?.cancel()
+    pauseFadeJob = viewModelScope.launch(Dispatchers.IO) {
+      performMicroFadePause()
+      withContext(Dispatchers.Main) { host.abandonAudioFocus() }
     }
   }
 
-  private fun scheduleAbandonAudioFocus(seq: Long) {
-    pauseAudioFocusJob?.cancel()
-    pauseAudioFocusJob = viewModelScope.launch {
-      delay(1500L)
-      if (seq == pauseSequence.get() && _pausedState.value == true) {
-        withContext(Dispatchers.IO) {
-          host.abandonAudioFocus()
-        }
+  fun unpause() {
+    if (_isMedia3Active.value) {
+      host.requestAudioFocus()
+      Media3PlayerHolder.current?.setPaused(false)
+      return
+    }
+    pauseFadeJob?.cancel()
+    pauseFadeJob = viewModelScope.launch(Dispatchers.IO) {
+      performMicroFadeUnpause()
+    }
+  }
+
+  private suspend fun performMicroFadePause() {
+    val currentVol = MpvPlayer.mpv.getPropertyInt("volume") ?: 100
+    val restoreVol = preFadePauseVolume ?: currentVol
+    if (restoreVol > 0) {
+      preFadePauseVolume = restoreVol
+      val steps = 4
+      for (i in (steps - 1) downTo 0) {
+        MpvPlayer.mpv.setPropertyInt("volume", (restoreVol * i) / steps)
+        delay(20L)
       }
     }
+    MpvPlayer.mpv.setPropertyBoolean("pause", true)
+    MpvPlayer.mpv.setPropertyInt("volume", restoreVol)
+    preFadePauseVolume = null
+  }
+
+  private suspend fun performMicroFadeUnpause() {
+    val targetVol = preFadePauseVolume ?: MpvPlayer.mpv.getPropertyInt("volume") ?: 100
+    preFadePauseVolume = targetVol
+    withContext(Dispatchers.Main) { host.requestAudioFocus() }
+    if (targetVol > 0) {
+      MpvPlayer.mpv.setPropertyInt("volume", 0)
+    }
+    MpvPlayer.mpv.setPropertyBoolean("pause", false)
+    if (targetVol > 0) {
+      val steps = 4
+      for (i in 1..steps) {
+        delay(20L)
+        MpvPlayer.mpv.setPropertyInt("volume", (targetVol * i) / steps)
+      }
+    }
+    preFadePauseVolume = null
   }
 
   // ==================== UI Control ====================
@@ -2382,9 +2388,11 @@ class PlayerViewModel(
         cachedDuration = cachedDuration,
         forceExact = exact,
       )
-      if (sequence != seekSequence.get()) return@launch
-      withContext(Dispatchers.Main) {
-        applyPauseState(targetPaused = false, manageAudioFocus = true)
+      withContext(Dispatchers.Main) { host.requestAudioFocus() }
+      if (_isMedia3Active.value) {
+        withContext(Dispatchers.Main) { Media3PlayerHolder.current?.setPaused(false) }
+      } else {
+        MpvPlayer.mpv.setPropertyBoolean("pause", false)
       }
     }
   }
