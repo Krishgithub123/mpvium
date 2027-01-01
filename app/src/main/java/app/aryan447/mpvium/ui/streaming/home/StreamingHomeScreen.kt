@@ -193,6 +193,7 @@ object StreamingHomeScreen : Screen {
     val showPosterRatings by appearancePreferences.showPosterRatings.collectAsState()
     val homeDoodleBackground by appearancePreferences.homeDoodleBackground.collectAsState()
     val homeDoodleOpacity by appearancePreferences.homeDoodleOpacity.collectAsState()
+    val bannerScrollAnimation by appearancePreferences.bannerScrollAnimation.collectAsState()
     val homeSectionOrder by appearancePreferences.homeSectionOrder.collectAsState()
     val showContinueWatching by appearancePreferences.showContinueWatching.collectAsState()
     val showContinueListening by appearancePreferences.showContinueListening.collectAsState()
@@ -821,6 +822,7 @@ object StreamingHomeScreen : Screen {
                               }
                             },
                             showRating = showPosterRatings,
+                            scrollAnimation = bannerScrollAnimation,
                           )
                           Spacer(modifier = Modifier.height(16.dp))
                         }

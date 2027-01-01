@@ -72,6 +72,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.aryan447.mpvium.R
 import app.aryan447.mpvium.preferences.AppearancePreferences
+import app.aryan447.mpvium.preferences.BannerScrollAnimation
 import app.aryan447.mpvium.preferences.BottomNavLabels
 import app.aryan447.mpvium.preferences.EpisodeRatingSource
 import app.aryan447.mpvium.preferences.HomeSection
@@ -884,6 +885,23 @@ object AppearancePreferencesScreen : Screen {
                                 isCard = true,
                             ),
                         ) {
+                            val bannerScrollAnimation by preferences.bannerScrollAnimation.collectAsState()
+                            ExpressiveListPreference(
+                                value = bannerScrollAnimation,
+                                onValueChange = preferences.bannerScrollAnimation::set,
+                                values = BannerScrollAnimation.entries,
+                                valueToText = { AnnotatedString(stringResource(it.titleRes)) },
+                                icon = { PreferenceRowIcon(icon = Icons.Outlined.Movie) },
+                                title = { Text(text = stringResource(id = R.string.pref_appearance_banner_scroll_title)) },
+                                summary = {
+                                    Text(
+                                        text = stringResource(id = bannerScrollAnimation.titleRes),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                modifier = Modifier.settingsHighlightTarget(highlightState, "appearance.banner_scroll_animation"),
+                            )
+                            PreferenceDivider()
                             val homeDoodleBackground by preferences.homeDoodleBackground.collectAsState()
                             HapticSwitchPreference(
                                 modifier = Modifier.settingsHighlightTarget(

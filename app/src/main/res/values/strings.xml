@@ -168,6 +168,9 @@
   <string name="speed_binge_title">Speed Binge</string>
   <string name="pref_appearance_show_featured_hero_title">Featured banner</string>
   <string name="pref_appearance_show_featured_hero_summary">Show the featured TV show banner at the top of Home</string>
+  <string name="pref_appearance_banner_scroll_title">Banner scroll animation</string>
+  <string name="pref_appearance_banner_scroll_default">Default</string>
+  <string name="pref_appearance_banner_scroll_faded">Faded</string>
   <string name="pref_appearance_home_doodle_title">Cinema doodle background</string>
   <string name="pref_appearance_home_doodle_summary">Show a subtle movie-themed doodle pattern behind Home</string>
   <string name="pref_appearance_home_doodle_opacity_title">Doodle opacity</string>

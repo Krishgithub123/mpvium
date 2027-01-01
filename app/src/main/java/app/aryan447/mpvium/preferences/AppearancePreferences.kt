@@ -20,6 +20,11 @@ enum class BottomNavLabels(@param:StringRes val titleRes: Int) {
   Never(R.string.pref_appearance_bottom_nav_labels_never),
 }
 
+enum class BannerScrollAnimation(@param:StringRes val titleRes: Int) {
+  DEFAULT(R.string.pref_appearance_banner_scroll_default),
+  FADED(R.string.pref_appearance_banner_scroll_faded),
+}
+
 class AppearancePreferences(
   preferenceStore: PreferenceStore,
 ) {
@@ -49,6 +54,10 @@ class AppearancePreferences(
   val appFont = preferenceStore.getString("app_font", "")
   val homeDoodleBackground = preferenceStore.getBoolean("home_doodle_background", false)
   val homeDoodleOpacity = preferenceStore.getInt("home_doodle_opacity", 10)
+  val bannerScrollAnimation = preferenceStore.getEnum(
+    "banner_scroll_animation",
+    BannerScrollAnimation.DEFAULT,
+  )
   val unifiedTitlesTab = preferenceStore.getBoolean("unified_titles_tab", true)
 
   init {

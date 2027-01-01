@@ -163,6 +163,14 @@ object SearchablePreferences {
                 screen = AppearancePreferencesScreen,
             ))
             add(SearchablePreference(
+                key = "appearance.banner_scroll_animation",
+                titleRes = R.string.pref_appearance_banner_scroll_title,
+                summaryRes = R.string.pref_appearance_banner_scroll_faded,
+                keywords = listOf("banner", "hero", "scroll", "swipe", "animation", "faded", "fade", "blur", "transition"),
+                category = "Appearance",
+                screen = AppearancePreferencesScreen,
+            ))
+            add(SearchablePreference(
                 key = "appearance.home_doodle_opacity",
                 titleRes = R.string.pref_appearance_home_doodle_opacity_title,
                 summaryRes = R.string.pref_appearance_home_doodle_opacity_summary,

@@ -2,8 +2,11 @@ package app.aryan447.mpvium.ui.streaming.components
 
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -56,8 +59,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import app.aryan447.mpvium.domain.streaming.StreamingMetadataRepository
+import app.aryan447.mpvium.preferences.BannerScrollAnimation
 import app.aryan447.mpvium.ui.components.IconTooltipBox
 import app.aryan447.mpvium.domain.streaming.model.LocalMovie
 import app.aryan447.mpvium.domain.streaming.model.LocalSeries
@@ -436,6 +442,11 @@ private var heroAutoAdvanceStoppedByUser = false
  * Uses a HorizontalPager with subtle image & content parallax, dynamic
  * artwork-matched bottom gradient, centered title/actions, and capsule dots.
  */
+private fun smoothStep(t: Float): Float {
+  val c = t.coerceIn(0f, 1f)
+  return c * c * (3f - 2f * c)
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StreamingHeroCarousel(
@@ -446,9 +457,11 @@ fun StreamingHeroCarousel(
   heroHeight: Dp = Dp.Unspecified,
   previewArtworkBrush: Brush? = null,
   showRating: Boolean = false,
+  scrollAnimation: BannerScrollAnimation = BannerScrollAnimation.DEFAULT,
 ) {
   if (items.isEmpty()) return
 
+  val isFaded = scrollAnimation == BannerScrollAnimation.FADED
   val context = LocalContext.current
   val isInspection = LocalInspectionMode.current
   val metadataRepository = if (isInspection) null else koinInject<StreamingMetadataRepository>()
@@ -480,7 +493,7 @@ fun StreamingHeroCarousel(
       }
     }
   }
-  LaunchedEffect(autoAdvanceEnabled, items.size, isInspection) {
+  LaunchedEffect(autoAdvanceEnabled, items.size, isInspection, isFaded) {
     if (isInspection || items.size <= 1 || !autoAdvanceEnabled) {
       autoAdvanceProgress.snapTo(0f)
       return@LaunchedEffect
@@ -493,7 +506,14 @@ fun StreamingHeroCarousel(
       )
       if (!autoAdvanceEnabled) break
       val nextPage = (pagerState.currentPage + 1) % items.size
-      pagerState.animateScrollToPage(nextPage)
+      if (isFaded) {
+        pagerState.animateScrollToPage(
+          page = nextPage,
+          animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+        )
+      } else {
+        pagerState.animateScrollToPage(nextPage)
+      }
     }
   }
   val isAuraTheme = LocalAppTheme.current == AppTheme.Aura
@@ -515,31 +535,72 @@ fun StreamingHeroCarousel(
   Box(
     modifier = modifier
       .fillMaxWidth()
-      .height(resolvedHeroHeight),
+      .height(resolvedHeroHeight)
+      .then(if (isFaded) Modifier.background(Color.Black) else Modifier),
   ) {
     HorizontalPager(
       state = pagerState,
+      beyondViewportPageCount = if (isFaded) 1 else 0,
       modifier = Modifier.fillMaxSize(),
     ) { page ->
       val item = items[page]
       val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+      val absOffset = abs(pageOffset).coerceIn(0f, 1f)
+      val eased = smoothStep(absOffset)
+      val textFade = smoothStep((absOffset * 1.45f).coerceIn(0f, 1f))
       val fallbackVideo = item.fallbackVideo
       val imageUrl = item.imageUrl
 
-      Box(
-        modifier = Modifier
+      val pageModifier = if (isFaded) {
+        Modifier
+          .fillMaxSize()
+          .zIndex(1f - absOffset)
+          .graphicsLayer {
+            // Pin outgoing and incoming banners in place for a true cross-dissolve.
+            translationX = pageOffset * size.width
+          }
+          .clipToBounds()
+          .clickable(enabled = absOffset < 0.5f) { onDetailsClick(item) }
+      } else {
+        Modifier
           .fillMaxSize()
           .clipToBounds()
-          .clickable { onDetailsClick(item) },
-      ) {
+          .clickable { onDetailsClick(item) }
+      }
+
+      val artworkModifier = if (isFaded) {
+        Modifier
+          .fillMaxSize()
+          .graphicsLayer {
+            val zoom = 1f + eased * 0.055f
+            scaleX = zoom
+            scaleY = zoom
+            alpha = (1f - eased).coerceIn(0f, 1f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+              val blurPx = eased * 24.dp.toPx()
+              renderEffect = if (blurPx > 0.4f) {
+                android.graphics.RenderEffect.createBlurEffect(
+                  blurPx,
+                  blurPx,
+                  Shader.TileMode.CLAMP,
+                ).asComposeRenderEffect()
+              } else {
+                null
+              }
+            }
+          }
+      } else {
+        Modifier
+          .fillMaxSize()
+          .graphicsLayer {
+            translationX = pageOffset * size.width * 0.25f
+          }
+      }
+
+      Box(modifier = pageModifier) {
         if (previewArtworkBrush != null) {
           Box(
-            modifier = Modifier
-              .fillMaxSize()
-              .graphicsLayer {
-                translationX = pageOffset * size.width * 0.25f
-              }
-              .background(previewArtworkBrush),
+            modifier = artworkModifier.background(previewArtworkBrush),
           )
         } else {
           StreamingImage(
@@ -552,19 +613,22 @@ fun StreamingHeroCarousel(
               context.resources.displayMetrics.widthPixels,
               context.resources.displayMetrics.heightPixels,
             ),
-            modifier = Modifier
-              .fillMaxSize()
-              .graphicsLayer {
-                translationX = pageOffset * size.width * 0.25f
-              },
+            modifier = artworkModifier,
           )
         }
 
         // Smooth bottom-only pure black fade into the #000000 Home background.
-        // Preserves full brightness and vibrancy across the upper 60% of the banner.
+        // Kept outside the blur layer so the bottom edge never shifts or flickers.
         Box(
           modifier = Modifier
             .fillMaxSize()
+            .then(
+              if (isFaded) {
+                Modifier.graphicsLayer { alpha = (1f - eased).coerceIn(0f, 1f) }
+              } else {
+                Modifier
+              },
+            )
             .background(CinematicSoftBlackFadeBrush),
         )
 
@@ -576,8 +640,28 @@ fun StreamingHeroCarousel(
             .padding(horizontal = 24.dp)
             .padding(bottom = if (items.size > 1) 42.dp else 20.dp)
             .graphicsLayer {
-              translationX = -pageOffset * 48.dp.toPx()
-              alpha = (1f - abs(pageOffset) * 1.15f).coerceIn(0f, 1f)
+              if (isFaded) {
+                val textScale = 1f - textFade * 0.03f
+                scaleX = textScale
+                scaleY = textScale
+                translationY = textFade * 16.dp.toPx()
+                alpha = (1f - textFade).coerceIn(0f, 1f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                  val textBlurPx = textFade * 8.dp.toPx()
+                  renderEffect = if (textBlurPx > 0.4f) {
+                    android.graphics.RenderEffect.createBlurEffect(
+                      textBlurPx,
+                      textBlurPx,
+                      Shader.TileMode.CLAMP,
+                    ).asComposeRenderEffect()
+                  } else {
+                    null
+                  }
+                }
+              } else {
+                translationX = -pageOffset * 48.dp.toPx()
+                alpha = (1f - abs(pageOffset) * 1.15f).coerceIn(0f, 1f)
+              }
             },
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
